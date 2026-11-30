@@ -1,6 +1,9 @@
 <template>
   <f7-block>
     <h1 class="my-1 font-bold text-xl">Judging sheet - sport climbing</h1>
+    <div v-if="stageClosed" data-test="stage-block" class="my-2 p-2 font-bold bg-red-100 border border-red-700 rounded-md">
+      {{ t('stages.stage_closed') }}
+    </div>
     <div class="my-2">
       Start writing any part of the contender name. Or use number in shirt. You can even
       use first letters of first AND last name.
@@ -144,19 +147,21 @@
     <br />
 
     <div class="mt-5 mb-1 py-1 flex flex-col">
-      <button @click="addSportAscent" class="button px-8 py-3 my-1" type="button"> Add ascent </button>
+      <button @click="addSportAscent" :disabled="stageClosed" class="button px-8 py-3 my-1" type="button"> Add ascent </button>
       <button @click="() => fetchAscents(comp.id)" class="text-blue-400 px-8 py-3 my-1" type="button"> Fetch ascents </button>
     </div>
-      <ul v-if="ascents.length > 0" class="my-2">
+      <ul v-if="shownAscents.length > 0" class="my-2">
         <li
-          v-for="asc in ascents"
+          v-for="asc in shownAscents"
           :key="asc.id"
           class="my-1 border border-gray-700 mx-4 text-center py-1 px-2 bg-blue-400 rounded-lg"
         >
           <div>
             Route {{ asc.num }}: Points {{ asc.sport_points }},
             {{ asc.sport_timer_secs }} secs
-            <a @click.prevent="removeAscent(asc.tickid)" class="font-bold text-red-500"
+            <button v-if="isStaged" type="button" :disabled="stageClosed" data-test="delete-ascent"
+              @click="removeAscent(asc.tickid)" class="font-bold text-red-500">X</button>
+            <a v-else @click.prevent="removeAscent(asc.tickid)" class="font-bold text-red-500"
               >X</a
             >
           </div>
@@ -170,9 +175,13 @@
 import { useI18n } from 'vue-i18n'
 import useDebouncedRef, { debounce } from '@helpers/debouncedRef.js'
 import { toaster, alert } from '@js/helpers/notifications.js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useMutation } from '@tanstack/vue-query'
 import api from '@js/api.js';
+import { mutations } from '@js/mutations.js'
+import { problemsOfStage, stageEntrants, entryCategoryId, ascentsOfStage, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
 const { t } = useI18n()
+const { mutateAsync: removeJudgeAscentMutate } = useMutation(mutations.removeJudgeAscent())
 const clearSearch= () => {
  search.value = ''
  hits.value = [] 
@@ -180,27 +189,50 @@ const clearSearch= () => {
 
 const props = defineProps({
   comp: Object,
+  // A competition with stages (JudgingComponent's useCompStage): scored one
+  // stage at a time through the stage-gated backend API. Empty: today's sheet.
+  stages: { type: Array, default: () => [] },
+  stageId: { type: [Number, String], default: null },
+  stageClosed: { type: Boolean, default: false },
 })
+const isStaged = computed(() => props.stages.length > 0)
+// A refused stage write is explained (true); anything else is the caller's.
+const handledAsStageRefusal = (err) => {
+  const refusal = stageRefusal(err)
+  if (refusal) toaster(t(refusalMessageKey(refusal, { judge: true })))
+  return refusal != null
+}
 
 const filteredBySerieCompProblems = computed(() => {
     // Filter by serie. Because certain routes are only for certain series and therefore for
     // certain climbers.
     const climber = selected.value
+    const problems = problemsOfStage(props.comp.problems, props.stages, props.stageId)
     if (climber == null ) {
-        return props.comp.problems
+        return problems
     }
-    return props.comp.problems.filter(x => {
+    // With stages the contender's category is the one of their entry in this stage.
+    const serieid = isStaged.value ? entryCategoryId(props.comp, props.stageId, climber.id, climber.serieid) : climber.serieid
+    return problems.filter(x => {
         if (x.pivot == null) {
             return true
         }
-        return x.pivot.bind_to_category == climber.serieid 
+        return x.pivot.bind_to_category == serieid
     })
 })
+// Shown rows: with stages only the chosen stage's (each row's stage_id).
+const shownAscents = computed(() => (isStaged.value ? ascentsOfStage(ascents.value, props.stages, props.stageId) : ascents.value))
 
 const removeAscent = (tickid) => {
+  if (props.stageClosed) return
   const payload = {
     compid : props.comp.id,
     tickid
+  }
+  if (isStaged.value) {
+    return removeJudgeAscentMutate(payload)
+      .then(() => fetchAscents(props.comp.id))
+      .catch((err) => handledAsStageRefusal(err) || console.log(err))
   }
   api.removeCompAscent(payload)
   .then((ret) => {
@@ -221,6 +253,7 @@ const apiurl = 'https://www.problemator.fi'
 const selected = ref(null)
 const search = ref('')
 const addSportAscent = () => {
+  if (props.stageClosed) return
   if (isNaN(parseInt(contid.value))) {
     alert('Cannot add without contender id')
     return
@@ -255,6 +288,7 @@ const addSportAscent = () => {
 
     })
     .catch((err) => {
+      if (handledAsStageRefusal(err)) return
       alert(err)
     })
 }
@@ -354,7 +388,19 @@ const fetchContender = debounce(() => {
     }
     api.findContenderInComp(payload)
     .then((data) => {
-      hits.value = data
+      // With stages: only the chosen stage's entrants.
+      hits.value = isStaged.value ? stageEntrants(props.comp, props.stageId, data) : data
     })
 }, 200)
+
+// Another stage: its routes are other routes, and a contender who is not
+// among its entrants is no longer the one being judged.
+watch(() => props.stageId, (now, before) => {
+  if (!isStaged.value || String(now) === String(before)) return
+  routeid.value = null
+  hits.value = []
+  if (selected.value != null && stageEntrants(props.comp, now, [selected.value]).length === 0) {
+    clearContender()
+  }
+})
 </script>

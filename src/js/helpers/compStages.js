@@ -97,3 +97,35 @@ export function routeStatTotals(routeStats, problemStats, categoryId) {
     : (routeStats?.participants_by_category?.[categoryId] ?? 0)
   return { total, category }
 }
+
+// A judge's typed route numbers ("1, 2" or "1 2") resolved inside the chosen
+// stage, as the request body of the gated add_ascent route (routeid as an
+// array is taken there as problem ids). Null without stages: the caller then
+// keeps today's path. unknown: the numbers that are no route of this stage.
+export function judgeAddPayload({ comp, stages, stageId, contender, numbersText, triesTop, triesBonus }) {
+  if (!Array.isArray(stages) || !stages.length) return null
+  const routes = problemsOfStage(comp?.problems ?? [], stages, stageId)
+  const routeid = []
+  const unknown = []
+  for (const num of String(numbersText ?? '').split(/[\s,]+/).filter((n) => n !== '')) {
+    const hit = routes.find((p) => String(p?.pivot?.num) === num)
+    if (!hit) {
+      if (!unknown.includes(num)) unknown.push(num)
+    } else if (!routeid.includes(hit.id)) {
+      routeid.push(hit.id)
+    }
+  }
+  return {
+    payload: { comp_id: comp.id, contender, routeid, tries_top: triesTop, tries_bonus: triesBonus },
+    unknown,
+  }
+}
+
+// A contender's ascent rows (competitionAscents: each carries the route's
+// stage_id, null = the first stage) of the chosen stage only. Unchanged
+// without stages.
+export function ascentsOfStage(rows, stages, stageId) {
+  if (!Array.isArray(rows)) return []
+  if (!Array.isArray(stages) || !stages.length || stageId === null || stageId === undefined) return rows
+  return rows.filter((r) => same(r?.stage_id ?? stages[0]?.id, stageId))
+}

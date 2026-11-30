@@ -423,6 +423,15 @@ export const mutations = {
   }),
 
   /**
+   * A judge deletes a contender's ascent through the stage-gated
+   * DELETE /competitions/{comp}/ascents/{tick}. No cache work, like
+   * addCheckpointJudging: the judging sheet refetches its own list.
+   */
+  removeJudgeAscent: () => ({
+    mutationFn: (payload) => api.removeJudgeAscent(payload),
+  }),
+
+  /**
    * Like a route. The endpoint answers with the route's fresh like/dislike
    * counts (both, since liking can clear a previous dislike server-side).
    * Ported verbatim from store.js's likeProblem action: patches BOTH the

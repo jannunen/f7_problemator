@@ -218,6 +218,11 @@ const api = {
     const ret = await axios.delete(endpoint+"/competitions/ascents/"+payload.tickid)
     return ret.data
   },
+  async removeJudgeAscent(payload) {
+    // A judge deletes a contender's ascent in THIS competition (stage-gated).
+    const ret = await axios.delete(endpoint + "/competitions/" + payload.compid + "/ascents/" + payload.tickid)
+    return ret.data
+  },
   async getArchiveDay(payload) {
     const ret = await axios.get(endpoint+"/climber/archive/span/"+payload.type+"?span="+payload.span)
     return ret.data
