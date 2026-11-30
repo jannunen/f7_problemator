@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { createI18n } from 'vue-i18n'
@@ -25,9 +25,28 @@ vi.mock('@js/api.js', () => ({
     ranking: vi.fn().mockResolvedValue({}),
   },
 }))
-vi.mock('framework7-vue', () => ({ f7: { dialog: { confirm: vi.fn() }, notification: { create: () => ({ open() {} }) } } }))
+vi.mock('framework7-vue', () => ({ f7: { dialog: { confirm: vi.fn() }, notification: { create: vi.fn(() => ({ open() {} })) } } }))
+// The rows' Save buttons' click handlers, in render order, so a test can press
+// one (only they bind `disabled`; the page's toggle buttons do not).
+const pressed = vi.hoisted(() => ({ saves: [], deletes: [] }))
+vi.mock('@components/PButton.vue', async (importOriginal) => {
+  const { h: hh } = await import('vue')
+  const Real = (await importOriginal()).default
+  return {
+    default: {
+      name: 'PButton',
+      inheritAttrs: false,
+      setup(_, { attrs, slots }) {
+        if ('disabled' in attrs) pressed.saves.push(attrs.onClick)
+        return () => hh(Real, attrs, slots)
+      },
+    },
+  }
+})
 
 import { queryClient } from '@js/queryClient'
+import { f7 } from 'framework7-vue'
+const api = (await import('@js/api.js')).default
 
 const CompetitionEntry = (await import('../src/components/comps/CompetitionEntry.vue')).default
 const PublicCompetitionEntry = (await import('../src/components/comps/PublicCompetitionEntry.vue')).default
@@ -39,6 +58,7 @@ const stub = (name) => ({
   name,
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
+    if (name === 'f7-swipeout-button') pressed.deletes.push(attrs.onClick)
     return () => h('div', { 'data-stub': name, ...attrs }, Object.values(slots).map((s) => s()))
   },
 })
@@ -70,6 +90,8 @@ const inFinalNotEntered = (over = {}) => staged({ stages: [{ ...Q, status: 'lock
 const render = async (Component, comp, { routeStats = null } = {}) => {
   const queryKeyName = Component === PublicCompetitionEntry ? 'public-competition' : 'competition'
   queryClient.clear()
+  pressed.saves.length = 0
+  pressed.deletes.length = 0
   queryClient.setQueryData([queryKeyName, comp.id], comp)
   if (routeStats != null) queryClient.setQueryData(['comp-route-stats', comp.id], routeStats)
   const app = createSSRApp({ render: () => h(Component, { comp }) })
@@ -288,5 +310,81 @@ describe('PublicCompetitionEntry: one stage at a time', () => {
     expect(html).not.toContain('data-stub="f7-swipeout-button"')
     expect(html).not.toContain('data-test="delete-ascent"')
     expect(html).toContain('>✓</span>')
+  })
+})
+
+describe('a write refused for a stage reason', () => {
+  const LOCKED = { status: 422, data: { error: 'stage_locked', message: 'This stage is locked.', stage_id: 31, stage_name: 'Qualifying', problemid: 101 } }
+  const refused = (response) => Object.assign(new Error('refused'), { response })
+  // mutateAsync settles through the query layer's own scheduling
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const toasts = () => f7.notification.create.mock.calls.map(([o]) => o.subtitle)
+  const invalidated = () => queryClient.invalidateQueries.mock.calls.map(([f]) => f?.queryKey)
+  const SIGNED_IN = ['CompetitionEntry', CompetitionEntry, ['competition', 9]]
+  const PUBLIC = ['PublicCompetitionEntry', PublicCompetitionEntry, ['public-competition', 9]]
+
+  beforeEach(() => {
+    f7.notification.create.mockClear()
+    api.saveTick.mockReset()
+    api.deleteTickByProblem.mockReset()
+    api.saveCheckpoint.mockReset()
+    vi.spyOn(queryClient, 'invalidateQueries')
+  })
+  afterAll(() => vi.restoreAllMocks())
+
+  it.each([SIGNED_IN, PUBLIC])('%s: test_a_refused_tick_tells_the_climber_and_refetches_the_competition', async (_, Component, key) => {
+    const html = await render(Component, staged())
+    expect(rowIds(html)).toEqual([101, 102])
+    expect(pressed.saves).toHaveLength(2)
+    api.saveTick.mockRejectedValue(refused(LOCKED))
+    pressed.saves[0]()
+    await settle()
+    expect(api.saveTick).toHaveBeenCalledTimes(1) // never retried by the query layer
+    expect(toasts()).toEqual(['Not saved: this stage is closed.'])
+    expect(invalidated()).toContainEqual(key)
+  })
+
+  it.each([SIGNED_IN, PUBLIC])('%s: test_a_refused_delete_does_the_same', async (_, Component, key) => {
+    await render(Component, staged({ userticks: { 101: { problemid: 101, tries: 1, tries_bonus: 0 } } }))
+    expect(pressed.deletes.length).toBeGreaterThanOrEqual(1)
+    api.deleteTickByProblem.mockRejectedValue(refused({ ...LOCKED, data: { ...LOCKED.data, error: 'not_in_stage' } }))
+    pressed.deletes[0]()
+    await settle()
+    expect(api.deleteTickByProblem).toHaveBeenCalledTimes(1)
+    expect(toasts()).toEqual(['Not saved: you are not in this stage.'])
+    expect(invalidated()).toContainEqual(key)
+  })
+
+  it.each([SIGNED_IN, PUBLIC])('%s: a refused sport score does the same', async (_, Component, key) => {
+    const sport = staged({ tyyppi: 'sport', my_checkpoint_scores: { 101: 12 }, problems: [101, 102].map((id, i) => ({ ...route(id, i + 1, 31), pivot: { num: i + 1, stage_id: 31, bind_to_category: 7 } })) })
+    await render(Component, sport)
+    api.saveCheckpoint.mockRejectedValue(refused(LOCKED))
+    pressed.saves[0]()
+    await settle()
+    expect(api.saveCheckpoint).toHaveBeenCalledTimes(1)
+    expect(api.saveCheckpoint.mock.calls[0][0]).toMatchObject({ problemid: 101, score: 12 })
+    expect(toasts()).toEqual(['Not saved: this stage is closed.'])
+    expect(invalidated()).toContainEqual(key)
+  })
+
+  it('test_any_other_tick_failure_keeps_the_generic_message', async () => {
+    await render(CompetitionEntry, staged())
+    for (const err of [new Error('offline'), refused({ status: 422, data: { error: undefined, message: 'checkpoint is outside the defined checkpoints' } })]) {
+      f7.notification.create.mockClear()
+      api.saveTick.mockRejectedValueOnce(err)
+      pressed.saves[0]()
+      await settle()
+      expect(toasts()).toEqual(['Not saved.'])
+    }
+    expect(invalidated()).not.toContainEqual(['competition', 9])
+  })
+
+  it('the public page still says nothing for any other tick failure, as before', async () => {
+    await render(PublicCompetitionEntry, staged())
+    api.saveTick.mockRejectedValueOnce(new Error('offline'))
+    pressed.saves[0]()
+    await settle()
+    expect(toasts()).toEqual([])
+    expect(invalidated()).not.toContainEqual(['public-competition', 9])
   })
 })

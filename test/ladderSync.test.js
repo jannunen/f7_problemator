@@ -119,4 +119,20 @@ describe('createLadderSync', () => {
     await sync.flush(4)
     expect(save).not.toHaveBeenCalled()
   })
+
+  it('drop forgets a queued state and its replace, without sending; other routes keep theirs', async () => {
+    const { sync, save } = setup()
+    sync.queue(7, undo(addTry(addTry(fromServer({ zones: 1 })))).state, { replace: true })
+    sync.queue(8, addTry(fromServer({ zones: 1 })))
+    sync.drop(7)
+    expect(sync.isBusy(7)).toBe(false)
+    expect(sync.hasQueued(7)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0]).toBe(8)
+    sync.queue(7, addTry(fromServer({ zones: 1 })))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenLastCalledWith(7, { checkpoint: 0, attempts: 1, zone_tries: {} }, false)
+    sync.drop(99) // a route never queued: nothing happens
+  })
 })

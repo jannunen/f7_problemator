@@ -200,7 +200,7 @@
 </template>
 <script setup>
 import { useI18n } from 'vue-i18n'
-import { useQuery, useMutation } from '@tanstack/vue-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import { mutations } from '@js/mutations.js'
 import { useClimberStore } from '@js/stores/climber.store.js'
@@ -221,7 +221,7 @@ import ShowResults from './ShowResults.vue'
 import { webendpoint } from '@js/api.js'
 import StageChips from './StageChips.vue'
 import { useCompStage } from '@js/useCompStage.js'
-import { blockMessageKey, entryCategoryId } from '@helpers/compStages.js'
+import { blockMessageKey, entryCategoryId, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
 
 import {  toaster } from '@helpers/notifications.js'
 import { compTickTries, parseSportPoints } from '@helpers/compTries.js'
@@ -246,6 +246,21 @@ const { mutateAsync: deleteCheckpointMutate } = useMutation(mutations.publicDele
 const { mutateAsync: getPointsPerRouteMutate } = useMutation(mutations.publicGetPointsPerRoute())
 const { mutateAsync: saveTickMutate } = useMutation(mutations.publicSaveTick())
 const { mutateAsync: deleteTickByProblemMutate } = useMutation(mutations.publicDeleteTickByProblem())
+// A write the server refused for a stage reason (the stage closed, or the
+// climber is not in it) is said plainly and never retried; the competition
+// is read again so its stages, and with them the stage banner and the locked
+// rows, show what the server now has. handledAsStageRefusal(err) handles
+// one and returns true; any other error is left to the caller as before.
+const queryClient = useQueryClient()
+const onStageRefusal = (refusal) => {
+  toaster(t(refusalMessageKey(refusal)))
+  queryClient.invalidateQueries({ queryKey: queries.publicCompetition(props.comp.id).queryKey.value })
+}
+const handledAsStageRefusal = (err) => {
+  const refusal = stageRefusal(err)
+  if (refusal) onStageRefusal(refusal)
+  return refusal != null
+}
 const isTicked = (pid) => {
   // check this against comp ticks
   const comp = props.comp
@@ -433,7 +448,8 @@ const onDeleted = (id) => {
       tries.value = rest
       toaster(t(ret.message))
     })
-    .catch((err) => { })
+    // Any other failure stays as quiet as it always was here.
+    .catch((err) => { handledAsStageRefusal(err) })
 }
 // Trash button on a ticked row: same delete as the swipe action, behind a confirm.
 const confirmDelete = (id) => {
@@ -508,6 +524,7 @@ const ladders = useCheckpointLadders({
   saveCheckpoint: (payload) => saveCheckpointMutate(withKey(payload)),
   deleteCheckpoint: (payload) => deleteCheckpointMutate(withKey(payload)),
   bonusAffectsTop: isTriesAndBonusType.value,
+  onStageRefusal,
   legacyZoneTries: props.comp.tyyppi == 'ifsc_2024_bouldering'
     ? (tick) => ({ 1: tick.attempts_low_zone, 2: tick.attempts_high_zone })
     : undefined,
@@ -536,7 +553,7 @@ const saveSportScore = (id, score) => {
   return untop
     .then(() => saveCheckpointMutate(withKey({ compid: props.comp.id, problemid: id, score })))
     .then(() => toaster(t('comps.score_saved')))
-    .catch(() => toaster(t('ladder.not_saved')))
+    .catch((err) => handledAsStageRefusal(err) || toaster(t('ladder.not_saved')))
     .finally(() => { busy.value = { ...busy.value, [id]: false } })
 }
 
@@ -544,7 +561,7 @@ const doTick = (id) => {
   if (busy.value[id]) return
   busy.value = { ...busy.value, [id]: true }
   saveTickFor(id)
-    .catch(() => { })
+    .catch((err) => { handledAsStageRefusal(err) })
     .finally(() => { busy.value = { ...busy.value, [id]: false } })
 }
 // triesBonus, when given, replaces the tries_bonus derived from the row.

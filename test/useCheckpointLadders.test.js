@@ -510,6 +510,157 @@ describe('useCheckpointLadders', () => {
     expect(ladders.stateFor(prob)).toMatchObject({ topped: false, reached: { 1: 1, 2: 1 }, active: 3 })
   })
 
+  describe('a write refused for a stage reason', () => {
+    const LOCKED = { status: 422, data: { error: 'stage_locked', message: 'This stage is locked.', stage_id: 31, stage_name: 'Final', problemid: 7 } }
+    const NOT_IN = { status: 422, data: { error: 'not_in_stage', message: 'Not in this stage.', stage_id: 31, stage_name: 'Final', problemid: 7 } }
+    const refused = (response) => Object.assign(new Error('refused'), { response })
+    // The server already has zone 1 reached on the first of 2 tries.
+    const withServerData = (env) => {
+      env.competition.my_checkpoints = { 7: 1 }
+      env.competition.my_checkpoint_tries = { 7: { attempts: 2, zone_tries: { 1: 1 } } }
+    }
+    // A second instance with no taps of its own shows exactly what the server has.
+    const serverView = (env) => useCheckpointLadders({ comp: () => env.competition, compId: () => 3, t, saveTop: env.saveTop, deleteTop: env.deleteTop, saveCheckpoint: env.saveCheckpoint, deleteCheckpoint: env.deleteCheckpoint }).stateFor(prob)
+
+    it('test_a_stage_refusal_shows_the_reason_restores_the_server_state_and_offers_no_retry', async () => {
+      let failing = true
+      const env = setup({ fail: (name) => failing && name === 'saveCheckpoint' && LOCKED })
+      withServerData(env)
+      const { ladders, calls } = env
+      ladders.act(prob, 'try')
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(writes(calls)).toHaveLength(1)
+      expect(ladders.errors.value[7]).toBe('stages.refused_locked')
+      expect(ladders.stateFor(prob)).toEqual(serverView(env))
+      expect(ladders.stateFor(prob)).toMatchObject({ attempts: 2, reached: { 1: 1 } })
+      expect(ladders.isSaving(7)).toBe(false)
+      ladders.act(prob, 'retry')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(writes(calls)).toHaveLength(1) // Retry sends nothing
+      failing = false
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      // built on the server's 2 tries, not on the refused 4
+      expect(writes(calls).at(-1)).toMatchObject({ problemid: 7, attempts: 3, checkpoint: 1, zone_tries: { 1: 1 } })
+    })
+
+    it('test_a_stage_refusal_does_not_lock_the_other_ladders', async () => {
+      const other = { ...prob, id: 8 }
+      const { ladders, calls } = setup({ fail: (name, payload) => name === 'saveCheckpoint' && payload.problemid === 7 && LOCKED })
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(ladders.lockedReason.value).toBeNull()
+      ladders.act(other, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(writes(calls).at(-1)).toMatchObject({ problemid: 8, attempts: 1 })
+      expect(ladders.errors.value[8]).toBeUndefined()
+      expect(ladders.stateFor(other).attempts).toBe(1)
+    })
+
+    it('test_a_stage_refusal_calls_onStageRefusal_once', async () => {
+      const onStageRefusal = vi.fn()
+      const { ladders } = setup({ fail: (name) => name === 'saveCheckpoint' && LOCKED }, { onStageRefusal })
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      // repaints read the route again and again
+      ladders.stateFor(prob)
+      ladders.stateFor(prob)
+      ladders.isSaving(7)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(onStageRefusal).toHaveBeenCalledTimes(1)
+      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'stage_locked', stageId: 31, problemId: 7 })
+    })
+
+    it('test_not_in_stage_uses_its_own_text', async () => {
+      const onStageRefusal = vi.fn()
+      const { ladders } = setup({ fail: (name) => name === 'saveCheckpoint' && NOT_IN }, { onStageRefusal })
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(ladders.errors.value[7]).toBe('stages.refused_not_in_stage')
+      expect(ladders.lockedReason.value).toBeNull()
+      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'not_in_stage', stageId: 31, problemId: 7 })
+    })
+
+    it('test_a_refused_top_tick_keeps_the_zones_and_offers_no_retry', async () => {
+      const onStageRefusal = vi.fn()
+      const env = setup({}, { onStageRefusal })
+      const { ladders, saveTop } = env
+      saveTop.mockRejectedValueOnce(refused(LOCKED))
+      await ladders.act(prob, 'top')
+      expect(saveTop).toHaveBeenCalledTimes(1)
+      expect(ladders.errors.value[7]).toBe('stages.refused_locked')
+      // the zones were saved, the top was not: the ladder shows what the server has
+      expect(ladders.stateFor(prob)).toEqual(serverView(env))
+      expect(ladders.stateFor(prob)).toMatchObject({ topped: false, reached: { 1: 1, 2: 1 } })
+      await ladders.act(prob, 'retry')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(saveTop).toHaveBeenCalledTimes(1)
+      expect(onStageRefusal).toHaveBeenCalledTimes(1)
+      expect(ladders.lockedReason.value).toBeNull()
+    })
+
+    it('a refused un-top leaves the top on screen, as the server has it', async () => {
+      const onStageRefusal = vi.fn()
+      const { ladders, deleteTop, calls } = setup({}, { onStageRefusal })
+      await ladders.act(prob, 'top')
+      const before = writes(calls).length
+      deleteTop.mockRejectedValueOnce(refused(LOCKED))
+      await ladders.act(prob, 'undo')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(ladders.errors.value[7]).toBe('stages.refused_locked')
+      expect(ladders.stateFor(prob).topped).toBe(true)
+      expect(writes(calls)).toHaveLength(before) // the lower state is not written
+      expect(onStageRefusal).toHaveBeenCalledTimes(1)
+      expect(ladders.lockedReason.value).toBeNull()
+    })
+
+    it('a refused clear keeps what the server has', async () => {
+      const onStageRefusal = vi.fn()
+      const env = setup({ fail: (name) => name === 'deleteCheckpoint' && LOCKED }, { onStageRefusal })
+      withServerData(env)
+      await env.ladders.act(prob, 'clear')
+      expect(env.ladders.errors.value[7]).toBe('stages.refused_locked')
+      expect(env.ladders.stateFor(prob)).toMatchObject({ attempts: 2, reached: { 1: 1 } })
+      expect(onStageRefusal).toHaveBeenCalledTimes(1)
+    })
+
+    it('a write queued behind the refused one is dropped, never sent', async () => {
+      const onStageRefusal = vi.fn()
+      let reject
+      const saveCheckpoint = vi.fn(() => new Promise((_, rej) => { reject = rej }))
+      const { ladders } = setup({}, { onStageRefusal, saveCheckpoint })
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300) // in flight
+      ladders.act(prob, 'try') // queued behind it, built on the refused state
+      reject(refused(LOCKED))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(saveCheckpoint).toHaveBeenCalledTimes(1)
+      expect(ladders.errors.value[7]).toBe('stages.refused_locked')
+      expect(ladders.stateFor(prob)).toMatchObject({ attempts: 0, reached: {} })
+      expect(ladders.isSaving(7)).toBe(false)
+      expect(onStageRefusal).toHaveBeenCalledTimes(1)
+    })
+
+    it('test_a_plain_422_is_still_retryable_as_before', async () => {
+      let failing = true
+      const onStageRefusal = vi.fn()
+      const plain = { status: 422, data: { error: undefined, message: 'checkpoint is outside the defined checkpoints' } }
+      const { ladders, calls } = setup({ fail: (name) => failing && name === 'saveCheckpoint' && plain }, { onStageRefusal })
+      ladders.act(prob, 'try')
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(ladders.errors.value[7]).toBe('comps.checkpoint_invalid')
+      expect(ladders.stateFor(prob).attempts).toBe(2) // the taps stay
+      expect(onStageRefusal).not.toHaveBeenCalled()
+      failing = false
+      ladders.act(prob, 'retry')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(writes(calls)).toHaveLength(2)
+      expect(writes(calls).at(-1)).toMatchObject({ attempts: 2 })
+    })
+  })
+
   it('loads from the server: old data shows counts unknown; Clear deletes the row', async () => {
     const { ladders, competition, calls } = setup()
     competition.my_checkpoints = { 7: 1 }
