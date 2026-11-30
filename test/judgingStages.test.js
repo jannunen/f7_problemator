@@ -33,7 +33,7 @@ vi.mock('framework7-vue', () => ({ f7: { dialog: { confirm: vi.fn() }, notificat
 
 import axios from 'axios'
 import { queryClient } from '@js/queryClient'
-import { judgeAddPayload, ascentsOfStage, refusalMessageKey } from '../src/js/helpers/compStages.js'
+import { judgeAddPayload, judgeSubmit, ascentsOfStage, sportRoutesFor, stageSwitchReset, refusalMessageKey } from '../src/js/helpers/compStages.js'
 
 const JudgingComponent = (await import('../src/components/judging/JudgingComponent.vue')).default
 const BoulderJudging = (await import('../src/components/judging/BoulderJudging.vue')).default
@@ -229,6 +229,55 @@ describe('judging: one stage at a time', () => {
     expect(ascentsOfStage(rows, [Q, F], '31').map((r) => r.tickid)).toEqual([1, 2, 4])
     expect(ascentsOfStage(rows, [], null)).toBe(rows)
     expect(ascentsOfStage(undefined, [Q, F], 32)).toEqual([])
+  })
+
+  it('test_judgeSubmit_routes_the_add_legacy_toast_or_post', () => {
+    const args = { contender: 501, triesTop: 2, triesBonus: 1 }
+    // No stages: today's legacy host path, no payload.
+    expect(judgeSubmit({ ...args, comp: baseComp(), stages: [], stageId: null, numbersText: '1' })).toEqual({ action: 'legacy' })
+    // An unknown number: a toast naming it, nothing sent.
+    expect(judgeSubmit({ ...args, comp: staged(), stages: [Q, F], stageId: 32, numbersText: '1, 9, 8, 9' }))
+      .toEqual({ action: 'toast_unknown', unknown: ['9', '8'] })
+    // Separators only: nothing to send.
+    expect(judgeSubmit({ ...args, comp: staged(), stages: [Q, F], stageId: 32, numbersText: ' , ' })).toEqual({ action: 'empty' })
+    expect(judgeSubmit({ ...args, comp: staged(), stages: [Q, F], stageId: 32, numbersText: '2' })).toEqual({
+      action: 'post',
+      payload: { comp_id: 7, contender: 501, routeid: [202], tries_top: 2, tries_bonus: 1 },
+    })
+  })
+
+  it('test_sportRoutesFor_keeps_unbound_routes_and_the_contender_s_stage_category', () => {
+    const bound = (id, num, stageId, bind) => ({ id, pivot: { num, stage_id: stageId, bind_to_category: bind } })
+    const comp = staged({
+      problems: [bound(101, 1, null, 7), bound(102, 2, 31, 8), bound(201, 1, 32, null), bound(202, 2, 32, 0), bound(203, 3, 32, 7), bound(204, 4, 32, '8'), { id: 205, pivot: null }],
+      stage_entries: {
+        31: [{ contender_id: 501, category_id: 7 }, { contender_id: 501, category_id: 8 }],
+        32: [{ contender_id: 501, category_id: 7 }, { contender_id: 502, category_id: 8 }],
+      },
+    })
+    const ids = (list) => list.map((p) => p.id)
+    // No contender: every route of the stage.
+    expect(ids(sportRoutesFor(comp, [Q, F], 32, null))).toEqual([201, 202, 203, 204])
+    // null and 0 bind = every category; 7 matches; 8 is another category.
+    expect(ids(sportRoutesFor(comp, [Q, F], 32, { id: 501, serieid: 8 }))).toEqual([201, 202, 203])
+    expect(ids(sportRoutesFor(comp, [Q, F], 32, { id: 502, serieid: 7 }))).toEqual([201, 202, 204])
+    // A contender in two categories of the first stage: the entry of their own serieid.
+    // (205 has no pivot: the first stage's, and kept as today.)
+    expect(ids(sportRoutesFor(comp, [Q, F], 31, { id: 501, serieid: 8 }))).toEqual([102, 205])
+    expect(ids(sportRoutesFor(comp, [Q, F], 31, { id: 501, serieid: 7 }))).toEqual([101, 205])
+  })
+
+  it('test_stageSwitchReset_clears_routes_and_a_contender_not_in_the_new_stage', () => {
+    const comp = staged()
+    // contid alone (the typed name nulled `selected`): still tested.
+    expect(stageSwitchReset(comp, 32, { contid: 502, selected: null })).toEqual({ clearRoutes: true, clearContender: true })
+    expect(stageSwitchReset(comp, 32, { contid: '501', selected: null })).toEqual({ clearRoutes: true, clearContender: false })
+    expect(stageSwitchReset(comp, 32, { contid: null, selected: { id: 503 } })).toEqual({ clearRoutes: true, clearContender: true })
+    expect(stageSwitchReset(comp, 31, { contid: 502, selected: { id: 502 } })).toEqual({ clearRoutes: true, clearContender: false })
+    // Nobody chosen: nothing to clear.
+    expect(stageSwitchReset(comp, 32, { contid: null, selected: null })).toEqual({ clearRoutes: true, clearContender: false })
+    // Entrants unknown (no stage_entries): the contender stays, the server judges.
+    expect(stageSwitchReset(baseComp({ stages: [Q, F] }), 32, { contid: 502, selected: null })).toEqual({ clearRoutes: true, clearContender: false })
   })
 
   it('test_refusal_copy_for_a_judge', () => {

@@ -83,8 +83,12 @@ export function stageEntrants(comp, stageId, contenders) {
 export function entryCategoryId(comp, stageId, climberId, fallback) {
   const entries = comp?.stage_entries?.[stageId]
   if (!Array.isArray(entries)) return fallback
-  const mine = entries.find((e) => same(e.contender_id, climberId))
-  return mine ? mine.category_id : fallback
+  // The first stage holds one entry per (contender, category): a contender in
+  // several categories is judged in their own (the fallback serieid) if they
+  // have an entry there, else in the first.
+  const mine = entries.filter((e) => same(e.contender_id, climberId))
+  if (!mine.length) return fallback
+  return (mine.find((e) => same(e.category_id, fallback)) ?? mine[0]).category_id
 }
 
 export function routeStatTotals(routeStats, problemStats, categoryId) {
@@ -128,4 +132,39 @@ export function ascentsOfStage(rows, stages, stageId) {
   if (!Array.isArray(rows)) return []
   if (!Array.isArray(stages) || !stages.length || stageId === null || stageId === undefined) return rows
   return rows.filter((r) => same(r?.stage_id ?? stages[0]?.id, stageId))
+}
+
+// The add handler's one decision. 'legacy': no stages, today's legacy host
+// path. 'toast_unknown': some typed number is no route of the stage, nothing
+// is sent. 'empty': nothing but separators. 'post': the gated request body.
+export function judgeSubmit(args) {
+  const staged = judgeAddPayload(args)
+  if (staged === null) return { action: 'legacy' }
+  if (staged.unknown.length > 0) return { action: 'toast_unknown', unknown: staged.unknown }
+  if (staged.payload.routeid.length === 0) return { action: 'empty' }
+  return { action: 'post', payload: staged.payload }
+}
+
+// The sport sheet's route list with stages: the stage's routes, and once a
+// contender is chosen only those open to their category in this stage. A
+// route bound to no category (null or 0, as the backend reads it) is open to
+// every category.
+export function sportRoutesFor(comp, stages, stageId, climber) {
+  const routes = problemsOfStage(comp?.problems ?? [], stages, stageId)
+  if (climber == null) return routes
+  const category = entryCategoryId(comp, stageId, climber.id, climber.serieid)
+  return routes.filter((p) => {
+    if (p?.pivot == null) return true
+    const bind = p.pivot.bind_to_category
+    return bind == null || Number(bind) === 0 || String(bind) === String(category)
+  })
+}
+
+// What a judge's sheet clears when the chosen stage changes: always the
+// chosen routes; the contender (by contid, or the picked hit) unless they are
+// an entrant of the new stage.
+export function stageSwitchReset(comp, newStageId, { contid, selected }) {
+  const id = contid !== null && contid !== undefined && contid !== '' ? contid : selected?.id
+  if (id === null || id === undefined) return { clearRoutes: true, clearContender: false }
+  return { clearRoutes: true, clearContender: stageEntrants(comp, newStageId, [{ id }]).length === 0 }
 }

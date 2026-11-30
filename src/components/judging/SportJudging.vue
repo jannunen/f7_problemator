@@ -179,7 +179,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useMutation } from '@tanstack/vue-query'
 import api from '@js/api.js';
 import { mutations } from '@js/mutations.js'
-import { problemsOfStage, stageEntrants, entryCategoryId, ascentsOfStage, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
+import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, sportRoutesFor, stageSwitchReset } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: removeJudgeAscentMutate } = useMutation(mutations.removeJudgeAscent())
 const clearSearch= () => {
@@ -207,17 +207,19 @@ const filteredBySerieCompProblems = computed(() => {
     // Filter by serie. Because certain routes are only for certain series and therefore for
     // certain climbers.
     const climber = selected.value
-    const problems = problemsOfStage(props.comp.problems, props.stages, props.stageId)
-    if (climber == null ) {
-        return problems
+    // With stages: the stage's routes open to the contender's category there
+    // (a route bound to no category is open to all).
+    if (isStaged.value) {
+        return sportRoutesFor(props.comp, props.stages, props.stageId, climber)
     }
-    // With stages the contender's category is the one of their entry in this stage.
-    const serieid = isStaged.value ? entryCategoryId(props.comp, props.stageId, climber.id, climber.serieid) : climber.serieid
-    return problems.filter(x => {
+    if (climber == null ) {
+        return props.comp.problems
+    }
+    return props.comp.problems.filter(x => {
         if (x.pivot == null) {
             return true
         }
-        return x.pivot.bind_to_category == serieid
+        return x.pivot.bind_to_category == climber.serieid 
     })
 })
 // Shown rows: with stages only the chosen stage's (each row's stage_id).
@@ -232,7 +234,11 @@ const removeAscent = (tickid) => {
   if (isStaged.value) {
     return removeJudgeAscentMutate(payload)
       .then(() => fetchAscents(props.comp.id))
-      .catch((err) => handledAsStageRefusal(err) || console.log(err))
+      .catch((err) => {
+        if (handledAsStageRefusal(err)) return
+        toaster(t('comps.delete_failed'))
+        console.log(err)
+      })
   }
   api.removeCompAscent(payload)
   .then((ret) => {
@@ -397,10 +403,9 @@ const fetchContender = debounce(() => {
 // among its entrants is no longer the one being judged.
 watch(() => props.stageId, (now, before) => {
   if (!isStaged.value || String(now) === String(before)) return
-  routeid.value = null
+  const reset = stageSwitchReset(props.comp, now, { contid: contid.value, selected: selected.value })
+  if (reset.clearRoutes) routeid.value = null
   hits.value = []
-  if (selected.value != null && stageEntrants(props.comp, now, [selected.value]).length === 0) {
-    clearContender()
-  }
+  if (reset.clearContender) clearContender()
 })
 </script>

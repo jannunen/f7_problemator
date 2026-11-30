@@ -8,7 +8,7 @@ import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
 import { toaster } from '@helpers/notifications.js'
 import api from '@js/api.js'
-import { problemsOfStage, stageEntrants, judgeAddPayload, ascentsOfStage, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
+import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, stageSwitchReset } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: addTopJudgingMutate } = useMutation(mutations.addTopJudging())
 const { mutateAsync: addCheckpointJudgingMutate } = useMutation(mutations.addCheckpointJudging())
@@ -149,7 +149,7 @@ const addAscent = () => {
     alert('Cannot add without route id(s)')
     return
   }
-  const staged = judgeAddPayload({
+  const submit = judgeSubmit({
     comp: props.comp,
     stages: props.stages,
     stageId: props.stageId,
@@ -158,22 +158,20 @@ const addAscent = () => {
     triesTop: triesTop.value,
     triesBonus: triesBonus.value,
   })
-  if (staged === null) return addLegacyAscent()
-  return addStagedAscent(staged)
-}
-
-// A competition with stages: the gated backend route, never the legacy host.
-// The typed numbers are resolved inside the chosen stage; one that is not a
-// route of it sends nothing.
-const addStagedAscent = ({ payload, unknown }) => {
-  if (unknown.length > 0) {
-    toaster(t('judging.unknown_route_numbers', { numbers: unknown.join(', ') }, { escapeParameter: true }))
+  if (submit.action === 'legacy') return addLegacyAscent()
+  if (submit.action === 'toast_unknown') {
+    toaster(t('judging.unknown_route_numbers', { numbers: submit.unknown.join(', ') }, { escapeParameter: true }))
     return
   }
-  if (payload.routeid.length === 0) {
+  if (submit.action === 'empty') {
     alert('Cannot add without route id(s)')
     return
   }
+  return addStagedAscent(submit.payload)
+}
+
+// A competition with stages: the gated backend route, never the legacy host.
+const addStagedAscent = (payload) => {
   return api.addCompAscent(payload)
     .then((ret) => {
       if (ret?.error) {
@@ -221,7 +219,11 @@ const removeAscent = (tickid) => {
   if (isStaged.value) {
     return removeJudgeAscentMutate({ compid: props.comp.id, tickid })
       .then(() => fetchStagedAscents())
-      .catch((err) => handledAsStageRefusal(err) || console.log(err))
+      .catch((err) => {
+        if (handledAsStageRefusal(err)) return
+        toaster(t('comps.delete_failed'))
+        console.log(err)
+      })
   }
   const url =
     apiurl +
@@ -276,12 +278,13 @@ const fetchContender = debounce(() => {
 // among its entrants is no longer the one being judged.
 watch(() => props.stageId, (now, before) => {
   if (!isStaged.value || String(now) === String(before)) return
-  routeIds.value = ''
-  cpProblemId.value = ''
-  hits.value = []
-  if (selected.value != null && stageEntrants(props.comp, now, [selected.value]).length === 0) {
-    clearContender()
+  const reset = stageSwitchReset(props.comp, now, { contid: contid.value, selected: selected.value })
+  if (reset.clearRoutes) {
+    routeIds.value = ''
+    cpProblemId.value = ''
   }
+  hits.value = []
+  if (reset.clearContender) clearContender()
 })
 </script>
 <template>

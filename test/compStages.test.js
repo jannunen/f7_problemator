@@ -101,6 +101,17 @@ describe('compStages', () => {
     expect(entryCategoryId({}, 32, 3, 99)).toBe(99)
   })
 
+  it('test_entryCategoryId_prefers_the_entry_of_the_fallback_category_when_there_are_several', () => {
+    // The first stage holds one entry per (contender, category).
+    const comp = { stage_entries: { 31: [{ contender_id: 3, category_id: 7 }, { contender_id: 3, category_id: 8 }, { contender_id: 4, category_id: 7 }] } }
+    expect(entryCategoryId(comp, 31, 3, 8)).toBe(8)
+    expect(entryCategoryId(comp, 31, 3, '8')).toBe(8)
+    expect(entryCategoryId(comp, 31, 3, 7)).toBe(7)
+    // No entry of the fallback category: the first entry.
+    expect(entryCategoryId(comp, 31, 3, 99)).toBe(7)
+    expect(entryCategoryId(comp, 31, 4, 8)).toBe(7)
+  })
+
   it('test_routeStatTotals_prefers_the_per_problem_numbers', () => {
     const route = { total_participants: 10, participants_by_category: { 7: 5 } }
     expect(routeStatTotals(route, { participants: 6, participants_by_category: { 7: 3 } }, 7)).toEqual({ total: 6, category: 3 })
