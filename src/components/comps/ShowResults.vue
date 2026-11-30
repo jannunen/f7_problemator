@@ -1,4 +1,7 @@
 <template>
+  <!-- A competition with stages answers the staged envelope: only the staged block. -->
+  <staged-results v-if="isStaged" :envelope="envelope" :compid="compid" :point-entry-key="pointEntryKey" />
+  <template v-else>
   <!-- If competition is variable points, this works.. -->
   <div v-if="isPointsType && results != null">
     <div>
@@ -223,6 +226,7 @@
       </f7-tab>
     </f7-tabs>
   </div>
+  </template>
 
 </template>
 <script setup>
@@ -231,6 +235,8 @@ import utc from "dayjs/plugin/utc"
 import timezone from "dayjs/plugin/timezone"
 import {onUnmounted, computed, ref} from 'vue'
 import { useI18n } from 'vue-i18n'
+import StagedResults from './StagedResults.vue'
+import { isStagedEnvelope } from '@helpers/stagedResults.js'
 const { t } = useI18n()
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -240,7 +246,12 @@ const props = defineProps({
   lastUpdate: Object,
   type: String, 
   results: Object, 
+  // The whole results response; a staged envelope switches to <StagedResults>.
+  envelope: { type: Object, default: null },
+  compid: { type: [Number, String], default: null },
+  pointEntryKey: { type: String, default: null },
 })
+const isStaged = computed(() => isStagedEnvelope(props.envelope))
 const isPointsType = computed(() => ['variable_points', 'checkpoint_points', 'fixed_points_best_n', 'predefined_plus_flashcomp'].includes(props.type))
 // Rows from the new scorers may carry only climbername; the older shape has climber.etunimi/sukunimi.
 const climberName = (result) => {

@@ -175,7 +175,7 @@
 
       <f7-tab id="ce-tab-results" class="ce-tab-results">
         <f7-block v-if="compResults != null">
-          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" />
+          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" :envelope="compResults" :compid="comp.id" />
         </f7-block>
       </f7-tab>
 

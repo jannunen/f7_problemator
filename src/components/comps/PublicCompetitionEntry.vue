@@ -10,7 +10,7 @@
           </f7-nav-right>
         </f7-navbar>
         <f7-block v-if="compResults != null">
-          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" />
+          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" :envelope="compResults" :compid="comp.id" :point-entry-key="climber?.point_entry_key" />
         </f7-block>
       </f7-page>
 

@@ -44,6 +44,14 @@ import { asCompId } from './queryKeyNames.js'
 // correct key without needing to know the difference.
 const key = (...parts) => computed(() => parts.map((p) => toValue(p)))
 
+// The optional stage of a results query: appended only when given.
+const stageOf = (stage) => {
+  const value = toValue(stage)
+  return value === null || value === undefined ? null : value
+}
+const withStage = (parts, stage) => (stageOf(stage) === null ? parts : [...parts, stageOf(stage)])
+const withStagePayload = (payload, stage) => (stageOf(stage) === null ? payload : { ...payload, stage: stageOf(stage) })
+
 // Some queries are meaningless until something is chosen. Guarding here
 // rather than in each component keeps "this needs a gym" next to the call
 // that needs it.
@@ -238,17 +246,21 @@ export const queries = {
     enabled: computed(() => !!asCompId(compid)),
   }),
 
-  /** One competition's results table. */
-  compResults: (compid) => ({
-    queryKey: computed(() => ['comp-results', asCompId(compid)]),
-    queryFn: () => api.getCompResults({ compid: asCompId(compid) }),
+  /**
+   * One competition's results table. `stage` (optional: value, ref or
+   * getter) selects one stage of a competition with stages; it is added to
+   * the key and the request only when given, so without one both are today's.
+   */
+  compResults: (compid, stage) => ({
+    queryKey: computed(() => withStage(['comp-results', asCompId(compid)], stage)),
+    queryFn: () => api.getCompResults(withStagePayload({ compid: asCompId(compid) }, stage)),
     enabled: computed(() => !!asCompId(compid) && isAuthenticated.value),
   }),
 
   /** Same, through the public comp-key route — see publicCompetition above. */
-  publicCompResults: (compid, pointEntryKey) => ({
-    queryKey: computed(() => ['public-comp-results', asCompId(compid)]),
-    queryFn: () => api.getCompResults({ compid: asCompId(compid), point_entry_key: toValue(pointEntryKey) }, '/compkey'),
+  publicCompResults: (compid, pointEntryKey, stage) => ({
+    queryKey: computed(() => withStage(['public-comp-results', asCompId(compid)], stage)),
+    queryFn: () => api.getCompResults(withStagePayload({ compid: asCompId(compid), point_entry_key: toValue(pointEntryKey) }, stage), '/compkey'),
     enabled: computed(() => !!asCompId(compid)),
   }),
 

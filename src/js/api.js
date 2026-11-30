@@ -197,7 +197,9 @@ const api = {
     return ret.data
   },
   async getCompResults(payload,prefix='') {
-    const ret = await axios.get(endpoint+prefix+"/competitions/"+payload.compid+"/results/?json=true&key="+payload.point_entry_key)
+    // A competition with stages takes &stage=<id>; without one the URL is today's.
+    const stage = payload.stage !== null && payload.stage !== undefined ? "&stage="+payload.stage : ""
+    const ret = await axios.get(endpoint+prefix+"/competitions/"+payload.compid+"/results/?json=true&key="+payload.point_entry_key+stage)
     return ret.data
   },
   async getPointsPerRoute(payload,prefix='') {
