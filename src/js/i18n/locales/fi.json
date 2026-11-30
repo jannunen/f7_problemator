@@ -1009,6 +1009,7 @@
     "refused_locked": "Ei tallennettu: tämä vaihe on suljettu.",
     "refused_not_in_stage": "Ei tallennettu: et ole mukana tässä vaiheessa.",
     "no_results": "Ei vielä tuloksia.",
-    "position": "Sija"
+    "position": "Sija",
+    "load_failed": "Vaiheen tuloksia ei voitu ladata."
   }
 }

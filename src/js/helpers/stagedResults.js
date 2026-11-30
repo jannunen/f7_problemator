@@ -65,11 +65,39 @@ export function stageName(data, stageId) {
   return stage?.name ?? ''
 }
 
-// What the results table shows. The overall view (chosen null) follows the
-// envelope the parent polls; a chosen stage shows its own response once it is
-// an envelope, and until then the last response shown (never an empty flash).
+// What the results table shows: only a response of the chosen view. The
+// overall view (chosen null) is the envelope the parent polls; a chosen stage
+// is its own response, else its own last response (a refetch in flight or
+// failed), else null: the caller then says loading or failed, never showing
+// another view's table under the chosen button.
 export function shownResults(chosen, envelope, stageData, last) {
-  if (chosen === null || chosen === undefined) return envelope
-  if (isStagedEnvelope(stageData)) return stageData
-  return last ?? envelope
+  if (chosen === null || chosen === undefined) return isStagedEnvelope(envelope) && envelope.view === 'overall' ? envelope : null
+  const ofChosen = (d) => isStagedEnvelope(d) && d.view === 'stage' && d.stage?.id != null && String(d.stage.id) === String(chosen)
+  if (ofChosen(stageData)) return stageData
+  if (ofChosen(last)) return last
+  return null
+}
+
+// The id of the "Overall" button in the results view.
+export const OVERALL_CHIP = 'overall'
+
+// What a tapped results button chooses: null is the overall view.
+export function choiceFromChip(id) {
+  return id === OVERALL_CHIP ? null : id
+}
+
+// The chosen stage's id, or null (overall) when nothing is chosen, the
+// competition has fewer than two stages or the chosen stage is gone.
+export function chosenStageId(choice, stages) {
+  if (choice === null || choice === undefined || !Array.isArray(stages)) return null
+  const valid = stages.filter((s) => s && s.id != null)
+  if (valid.length < 2) return null
+  return valid.find((s) => String(s.id) === String(choice))?.id ?? null
+}
+
+// The results buttons: Overall, then the stages by name only. No status, so a
+// locked stage is not labelled "(closed)": that is scoring-screen wording.
+export function resultChips(stages, overallLabel) {
+  const list = Array.isArray(stages) ? stages.filter((s) => s && s.id != null) : []
+  return [{ id: OVERALL_CHIP, name: overallLabel }, ...list.map((s) => ({ id: s.id, name: s.name }))]
 }

@@ -7,6 +7,7 @@ import api, { endpoint } from '../src/js/api.js'
 import {
   isStagedEnvelope, envelopeColumns, envelopeCategories, envelopeCell,
   columnLabelKey, rowName, stageName, shownResults,
+  OVERALL_CHIP, choiceFromChip, chosenStageId, resultChips,
 } from '../src/js/helpers/stagedResults.js'
 
 const FALLBACK = [
@@ -92,17 +93,57 @@ describe('stagedResults helpers', () => {
     expect(stageName({}, 31)).toBe('')
   })
 
-  // The chosen view survives the 45 s refresh: the overall view follows the
-  // polled envelope; a chosen stage shows its own response once loaded and the
-  // last shown response until then (never an empty flash).
-  it('test_shownResults_keeps_the_last_response_while_a_stage_loads', () => {
-    const overall = { view: 'overall', stages: [], results: [] }
-    const final = { view: 'stage', stages: [], results: [] }
+  // The chosen view survives the 45 s refresh, and a chosen view never shows
+  // another view's table: the overall view follows the polled envelope; a
+  // chosen stage shows its own response, else its own last response, else
+  // nothing (the component then says loading or failed).
+  it('test_shownResults_shows_only_the_chosen_views_response', () => {
+    const overall = { view: 'overall', stage: null, stages: [], results: [] }
+    const stageA = { view: 'stage', stage: { id: 31 }, stages: [], results: [] }
+    const stageB = { view: 'stage', stage: { id: 32 }, stages: [], results: [] }
+    // overall choice: the polled overall envelope only
     expect(shownResults(null, overall, undefined, null)).toBe(overall)
-    expect(shownResults(32, overall, undefined, overall)).toBe(overall)
-    expect(shownResults(32, overall, undefined, null)).toBe(overall)
-    expect(shownResults(32, overall, final, overall)).toBe(final)
-    expect(shownResults(32, overall, { error: 'x' }, final)).toBe(final)
+    expect(shownResults(null, overall, stageA, stageA)).toBe(overall)
+    expect(shownResults(null, stageA, undefined, stageA)).toBe(null)
+    // first tap on a stage: nothing until it answers (not the overall table)
+    expect(shownResults(32, overall, undefined, overall)).toBe(null)
+    expect(shownResults(32, overall, stageB, overall)).toBe(stageB)
+    // A -> B: A's rows never show under B
+    expect(shownResults(32, overall, undefined, stageA)).toBe(null)
+    expect(shownResults('32', overall, stageB, stageA)).toBe(stageB)
+    // a refetch of B in flight or failed keeps B's last response
+    expect(shownResults(32, overall, undefined, stageB)).toBe(stageB)
+    // a failed request (an error body, or nothing) shows nothing
+    expect(shownResults(32, overall, { error: 'stage_not_found' }, overall)).toBe(null)
+    expect(shownResults(32, overall, stageA, null)).toBe(null)
+  })
+
+  it('test_choiceFromChip_maps_overall_to_null', () => {
+    expect(choiceFromChip(OVERALL_CHIP)).toBe(null)
+    expect(choiceFromChip(32)).toBe(32)
+    expect(choiceFromChip('32')).toBe('32')
+    expect(choiceFromChip(0)).toBe(0)
+  })
+
+  it('test_chosenStageId_falls_back_to_overall', () => {
+    const stages = [{ id: 31, name: 'Qualifying' }, { id: 32, name: 'Final' }]
+    expect(chosenStageId(null, stages)).toBe(null)
+    expect(chosenStageId(32, stages)).toBe(32)
+    expect(chosenStageId('32', stages)).toBe(32)
+    // a stage that vanished from the envelope: back to Overall
+    expect(chosenStageId(33, stages)).toBe(null)
+    // one stage, or none: no choice at all
+    expect(chosenStageId(31, [stages[0]])).toBe(null)
+    expect(chosenStageId(31, undefined)).toBe(null)
+  })
+
+  it('test_resultChips_put_overall_first_and_drop_the_status', () => {
+    const stages = [{ id: 31, name: 'Qualifying', sort: 1, status: 'locked' }, { id: 32, name: 'Final', sort: 2, status: 'open' }]
+    expect(resultChips(stages, 'Overall')).toEqual([
+      { id: OVERALL_CHIP, name: 'Overall' },
+      { id: 31, name: 'Qualifying' },
+      { id: 32, name: 'Final' },
+    ])
   })
 })
 

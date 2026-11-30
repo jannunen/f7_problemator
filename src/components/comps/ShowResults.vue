@@ -1,6 +1,12 @@
 <template>
   <!-- A competition with stages answers the staged envelope: only the staged block. -->
-  <staged-results v-if="isStaged" :envelope="envelope" :compid="compid" :point-entry-key="pointEntryKey" />
+  <template v-if="isStaged">
+    <div v-if="lastUpdate">
+    <small>Last update {{ lastUpdate.format("YYYY-MM-DD HH:mm.ss") }}</small>,
+    <small>next reload in {{ secsToReload }}</small>
+    </div>
+    <staged-results :envelope="envelope" :compid="compid" :point-entry-key="pointEntryKey" :public="props.public" />
+  </template>
   <template v-else>
   <!-- If competition is variable points, this works.. -->
   <div v-if="isPointsType && results != null">
@@ -250,6 +256,8 @@ const props = defineProps({
   envelope: { type: Object, default: null },
   compid: { type: [Number, String], default: null },
   pointEntryKey: { type: String, default: null },
+  // The public comp-key page (PublicCompetitionEntry): staged stage views use the public route.
+  public: { type: Boolean, default: false },
 })
 const isStaged = computed(() => isStagedEnvelope(props.envelope))
 const isPointsType = computed(() => ['variable_points', 'checkpoint_points', 'fixed_points_best_n', 'predefined_plus_flashcomp'].includes(props.type))

@@ -147,3 +147,15 @@ describe('queries.publicCompResults with a stage', () => {
     expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, point_entry_key: 'abc' }, '/compkey')
   })
 })
+
+describe('queries.publicCompResults for the public page', () => {
+  it('test_publicCompResults_reads_a_key_that_arrives_after_mount_and_needs_no_sign_in', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+    let key = ''
+    const q = queries.publicCompResults(() => 7, () => key, () => 32)
+    expect(q.enabled.value).toBe(true)
+    key = 'abc'
+    await q.queryFn()
+    expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, point_entry_key: 'abc', stage: 32 }, '/compkey')
+  })
+})

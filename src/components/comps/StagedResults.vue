@@ -6,7 +6,9 @@
       :model-value="chosenId ?? OVERALL"
       @update:model-value="choose"
     />
-    <p v-if="!categories.length" data-test="staged-no-results">{{ t('stages.no_results') }}</p>
+    <p v-if="shown === null && stageQuery.isError.value" data-test="staged-load-failed">{{ t('stages.load_failed') }}</p>
+    <p v-else-if="shown === null" data-test="staged-loading">{{ t('global.loading') }}</p>
+    <p v-else-if="!categories.length" data-test="staged-no-results">{{ t('stages.no_results') }}</p>
     <div v-for="(serie, i) in categories" :key="serie.category?.id ?? i" class="w-full">
       <div class="font-bold my-1">{{ serie.category?.nimi ?? serie.category?.name ?? '' }}</div>
       <table width="100%" class="text-gray-500 dark:text-gray-400">
@@ -45,6 +47,7 @@ import { queries } from '@js/queryKeys'
 import StageChips from './StageChips.vue'
 import {
   envelopeColumns, envelopeCategories, envelopeCell, columnLabelKey, rowName, stageName, shownResults,
+  OVERALL_CHIP, choiceFromChip, chosenStageId, resultChips,
 } from '@helpers/stagedResults.js'
 
 // The staged results of a competition with stages. The overall view is the
@@ -55,22 +58,23 @@ const props = defineProps({
   envelope: { type: Object, required: true },
   compid: { type: [Number, String], default: null },
   pointEntryKey: { type: String, default: null },
+  // The public comp-key page: its key may arrive after mount, so the route is
+  // chosen by this flag, not by whether a key is there yet.
+  public: { type: Boolean, default: false },
+  // The stage shown first (null: Overall).
+  initialStage: { type: [Number, String], default: null },
 })
 const { t } = useI18n()
-const OVERALL = 'overall'
+const OVERALL = OVERALL_CHIP
 
 const stages = computed(() => (Array.isArray(props.envelope?.stages) ? props.envelope.stages.filter((s) => s && s.id != null) : []))
-const chips = computed(() => [{ id: OVERALL, name: t('stages.overall') }, ...stages.value])
+const chips = computed(() => resultChips(stages.value, t('stages.overall')))
 
-const choice = ref(null)
-// A choice that is no longer one of the stages falls back to the overall view.
-const chosenId = computed(() => {
-  if (choice.value === null || stages.value.length < 2) return null
-  return stages.value.find((s) => String(s.id) === String(choice.value))?.id ?? null
-})
-const choose = (id) => { choice.value = id === OVERALL ? null : id }
+const choice = ref(props.initialStage)
+const chosenId = computed(() => chosenStageId(choice.value, stages.value))
+const choose = (id) => { choice.value = choiceFromChip(id) }
 
-const base = props.pointEntryKey
+const base = props.public
   ? queries.publicCompResults(() => props.compid, () => props.pointEntryKey, chosenId)
   : queries.compResults(() => props.compid, chosenId)
 const stageQuery = useQuery({
@@ -81,9 +85,9 @@ const stageQuery = useQuery({
 
 const last = shallowRef(null)
 const shown = computed(() => shownResults(chosenId.value, props.envelope, stageQuery.data.value, last.value))
-watch(shown, (value) => { last.value = value }, { immediate: true })
+watch(shown, (value) => { if (value !== null) last.value = value }, { immediate: true })
 
-const columns = computed(() => envelopeColumns(shown.value))
+const columns = computed(() => (shown.value ? envelopeColumns(shown.value) : []))
 const categories = computed(() => envelopeCategories(shown.value))
 const showStageColumn = computed(() => shown.value?.view === 'overall' && stages.value.length >= 2)
 </script>

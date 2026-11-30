@@ -120,6 +120,7 @@ describe('compStages', () => {
       refused_locked: 'Not saved: this stage is closed.',
       refused_not_in_stage: 'Not saved: you are not in this stage.',
       no_results: 'No results yet.', position: 'Pos',
+      load_failed: 'Could not load the results of this stage.',
     }
     for (const k of Object.keys(expected)) {
       expect(typeof fi[k]).toBe('string')

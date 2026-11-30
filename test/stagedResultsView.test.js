@@ -26,8 +26,9 @@ const stub = (name) => ({
 })
 const F7 = ['f7-link', 'f7-block', 'f7-toolbar', 'f7-tabs', 'f7-tab']
 
-const render = async (Component, props, locale = 'en') => {
+const render = async (Component, props, locale = 'en', seed = null) => {
   queryClient.clear()
+  if (seed) await seed(queryClient)
   const app = createSSRApp({ render: () => h(Component, props) })
   app.use(VueQueryPlugin, { queryClient })
   app.use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages, missingWarn: false }))
@@ -96,7 +97,9 @@ describe('StagedResults', () => {
     // the view buttons: Overall, then one per stage
     expect(html).toContain('data-test="stage-chips"')
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Overall<\/button>/)
-    expect(html).toMatch(/<button[^>]*>Qualifying \(closed\)<\/button>/)
+    // results buttons carry plain stage names: '(closed)' is scoring-screen wording
+    expect(html).toMatch(/<button[^>]*>Qualifying<\/button>/)
+    expect(html).not.toContain('(closed)')
     expect(html).toMatch(/<button[^>]*>Final<\/button>/)
     expect(count(html, '<button')).toBe(3)
   })
@@ -118,7 +121,8 @@ describe('StagedResults', () => {
   })
 
   it('test_stage_view_has_no_stage_column', async () => {
-    const html = await render(StagedResults, { envelope: overallEnvelope({ view: 'stage', stage: QF[1] }), compid: 9 })
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 31 }, 'en',
+      (qc) => qc.setQueryData(['comp-results', 9, 31], stageEnvelope(QF[0])))
     expect(html).toContain('Ada Lovelace')
     expect(html).not.toContain('<th>Stage</th>')
   })
@@ -159,7 +163,75 @@ describe('StagedResults', () => {
   })
 })
 
+const stageEnvelope = (stage, over = {}) => overallEnvelope({
+  view: 'stage',
+  stage,
+  results: {
+    12: {
+      category: { id: 12, nimi: 'Women Open' },
+      results: [{ position: 1, tied: false, climber: climber(1, 'Ada', 'Lovelace'), score: 99, amountTops: 4, amountCheckpoints: 8, stage_id: stage.id }],
+    },
+  },
+  ...over,
+})
+
+describe('StagedResults with a chosen stage', () => {
+  it('test_a_chosen_stage_shows_its_own_response', async () => {
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 32 }, 'en',
+      (qc) => qc.setQueryData(['comp-results', 9, 32], stageEnvelope(QF[1])))
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Final<\/button>/)
+    expect(rowOf(html, 'Ada Lovelace')).toContain('>99<')
+    expect(html).not.toContain('Grace Hopper')
+    expect(html).not.toContain('<th>Stage</th>')
+  })
+
+  it('test_a_chosen_stage_says_loading_until_it_answers_never_the_overall_table', async () => {
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 32 })
+    expect(html).toContain('data-test="staged-loading"')
+    expect(html).toContain('Loading...')
+    expect(html).not.toContain('<table')
+    expect(html).not.toContain('Ada Lovelace')
+    expect(html).not.toContain('data-test="staged-no-results"')
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Final<\/button>/)
+  })
+
+  it('test_a_failed_stage_request_says_so', async () => {
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 32 }, 'en',
+      (qc) => qc.fetchQuery({ queryKey: ['comp-results', 9, 32], queryFn: () => Promise.reject(new Error('stage_not_found')), retry: false }).catch(() => {}))
+    expect(html).toContain('data-test="staged-load-failed"')
+    expect(html).toContain('Could not load the results of this stage.')
+    expect(html).not.toContain('data-test="staged-loading"')
+    expect(html).not.toContain('<table')
+  })
+
+  it('test_a_vanished_stage_falls_back_to_overall', async () => {
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 77 })
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Overall<\/button>/)
+    expect(html).toContain('Grace Hopper')
+  })
+
+  it('test_the_public_page_uses_the_public_route_even_before_the_key_arrives', async () => {
+    // anonymous (no JWT), no key yet: the stage is read from the public key
+    const html = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, public: true, pointEntryKey: null, initialStage: 32 }, 'en',
+      (qc) => qc.setQueryData(['public-comp-results', 9, 32], stageEnvelope(QF[1])))
+    expect(rowOf(html, 'Ada Lovelace')).toContain('>99<')
+    expect(html).not.toContain('data-test="staged-loading"')
+    // the signed-in page reads the signed-in key
+    const signedIn = await render(StagedResults, { envelope: overallEnvelope(), compid: 9, initialStage: 32 }, 'en',
+      (qc) => qc.setQueryData(['public-comp-results', 9, 32], stageEnvelope(QF[1])))
+    expect(signedIn).toContain('data-test="staged-loading"')
+  })
+})
+
 describe('ShowResults', () => {
+  it('test_show_results_shows_the_last_update_line_above_the_staged_block', async () => {
+    const staged = overallEnvelope()
+    const html = await render(ShowResults, { type: 'checkpoint_points', lastUpdate: STAMP, results: staged.results, envelope: staged, compid: 9 })
+    expect(html).toContain('Last update 2026-11-30 10:00.00')
+    expect(html).toContain('next reload in')
+    expect(html.indexOf('Last update')).toBeLessThan(html.indexOf('data-test="staged-results"'))
+  })
+
   it('test_show_results_renders_the_staged_block_for_an_envelope_and_the_legacy_table_otherwise', async () => {
     const staged = overallEnvelope({ comp: { id: 9, tyyppi: 'ifsc_2024_bouldering' } })
     const stagedHtml = await render(ShowResults, {
@@ -169,6 +241,7 @@ describe('ShowResults', () => {
     expect(stagedHtml).toContain('Ada Lovelace')
     expect(stagedHtml).not.toContain('No qualification results')
     expect(stagedHtml).not.toContain('Results update automatically')
+    expect(stagedHtml).not.toContain('(closed)')
 
     // a staged points type: the staged block, not the legacy mixed table
     const points = overallEnvelope()
