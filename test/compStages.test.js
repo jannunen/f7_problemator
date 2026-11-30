@@ -109,6 +109,15 @@ describe('compStages', () => {
     expect(routeStatTotals({}, {}, 7)).toEqual({ total: 0, category: 0 })
   })
 
+  it('test_routeStatTotals_per_problem_category_never_falls_back_to_the_whole_competition', () => {
+    const route = { total_participants: 80, participants_by_category: { 7: 40 } }
+    // a final route: its own entrants, none of them in category 7
+    expect(routeStatTotals(route, { participants: 6, participants_by_category: { 8: 4 } }, 7)).toEqual({ total: 6, category: 0 })
+    expect(routeStatTotals(route, { participants: 6 }, 7)).toEqual({ total: 6, category: 0 })
+    // legacy (no per-problem participants): the competition-wide count, as today
+    expect(routeStatTotals(route, { total_ascents: 3 }, 7)).toEqual({ total: 80, category: 40 })
+  })
+
   it('test_every_stages_key_exists_in_en_and_fi', () => {
     const en = JSON.parse(readFileSync('src/js/i18n/locales/en.json', 'utf8')).stages
     const fi = JSON.parse(readFileSync('src/js/i18n/locales/fi.json', 'utf8')).stages

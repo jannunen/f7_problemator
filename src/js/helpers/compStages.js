@@ -91,7 +91,9 @@ export function routeStatTotals(routeStats, problemStats, categoryId) {
   const perProblem = problemStats?.participants !== undefined && problemStats?.participants !== null
   const total = problemStats?.participants ?? routeStats?.total_participants ?? 0
   if (categoryId === null || categoryId === undefined) return { total, category: null }
-  const category = (perProblem ? problemStats.participants_by_category?.[categoryId] : undefined)
-    ?? routeStats?.participants_by_category?.[categoryId] ?? 0
+  // A route with its own entrants (a stage's) is measured only against them.
+  const category = perProblem
+    ? (problemStats.participants_by_category?.[categoryId] ?? 0)
+    : (routeStats?.participants_by_category?.[categoryId] ?? 0)
   return { total, category }
 }

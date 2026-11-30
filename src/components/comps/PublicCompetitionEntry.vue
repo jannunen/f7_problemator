@@ -88,7 +88,7 @@
           <p v-if="!isLadderType" class="text-center">{{ t('comps.delete_ascent_hint') }}</p>
           <p v-else class="text-center">Swipe left to delete an ascent</p>
         </template>
-        <p v-if="comp.tyyppi == 'sport'" class="text-center text-sm text-gray-400">{{ t('comps.sport_points_hint') }}</p>
+        <p v-if="comp.tyyppi == 'sport' && !entryLocked" class="text-center text-sm text-gray-400">{{ t('comps.sport_points_hint') }}</p>
         <f7-list class="m-0">
           <f7-list-item>
             <template #title>
@@ -97,7 +97,7 @@
             </template>
           </f7-list-item>
 
-          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" :class="ladderRowClass" :data-problem-id="prob.id">
+          <f7-list-item :swipeout="!entryLocked" v-for="prob in sortedProblems" :key="prob.id" :class="ladderRowClass" :data-problem-id="prob.id">
             <f7-swipeout-actions v-if="!entryLocked" right>
               <f7-swipeout-button color="red" close @click="() => onDeleted(prob.id)" confirm-text="Are you sure you want to delete this tick?">Delete</f7-swipeout-button>
             </f7-swipeout-actions>

@@ -84,6 +84,8 @@ const count = (html, needle) => html.split(needle).length - 1
 const rowIds = (html) => [...html.matchAll(/data-stub="f7-list-item"[^>]*data-problem-id="(\d+)"/g)].map((m) => Number(m[1]))
 const steppers = (html) => [...html.matchAll(/<div data-stub="f7-stepper"([^>]*)>/g)].map((m) => m[1])
 const saveButtons = (html) => [...html.matchAll(/<button class="p-btn[^"]*"([^>]*)>(?:Save|Saving)/g)].map((m) => m[1])
+const SWIPEOUT_ON = /(^|\s)swipeout(="true"|\s|$)/
+const SPORT_HINT = messages.en.comps.sport_points_hint
 const isDisabled = (attrs) => /\sdisabled(\s|=|$)/.test(attrs)
 
 beforeAll(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
@@ -195,6 +197,42 @@ describe('CompetitionEntry: one stage at a time', () => {
     expect(html).not.toContain('3/80 climbed')
     expect(html).toContain('50% of everyone')
     expect(html).toContain('50% of your category') // 2 of the final's 4 in category 8
+  })
+})
+
+describe('locked rows lose their swipe and hint; route details name the stage', () => {
+  const swipeouts = (html) => [...html.matchAll(/<div data-stub="f7-list-item"([^>]*)>/g)].map((m) => m[1]).filter((a) => /data-problem-id/.test(a))
+  const sportFinal = (over = {}) => inFinalNotEntered({
+    tyyppi: 'sport',
+    problems: [201, 202].map((id, i) => ({ ...virtualRoute(id, i + 1, 32), pivot: { num: i + 1, stage_id: 32, bind_to_category: 7 } })),
+    ...over,
+  })
+
+  it.each([['CompetitionEntry', CompetitionEntry], ['PublicCompetitionEntry', PublicCompetitionEntry]])('%s: a stage-locked row has no swipeout, an open one keeps it', async (_, Component) => {
+    const locked = swipeouts(await render(Component, inFinalNotEntered()))
+    expect(locked).toHaveLength(2)
+    // f7-list-item's swipeout is a Boolean prop: the stub shows false as the string
+    locked.forEach((a) => expect(a).toMatch(/(^|\s)swipeout="false"/))
+    const open = swipeouts(await render(Component, inFinalNotEntered({ my_stage_ids: [31, 32] })))
+    expect(open).toHaveLength(2)
+    open.forEach((a) => expect(a).toMatch(SWIPEOUT_ON))
+    const legacy = swipeouts(await render(Component, baseComp()))
+    expect(legacy).toHaveLength(4)
+    legacy.forEach((a) => expect(a).toMatch(SWIPEOUT_ON))
+  })
+
+  it.each([['CompetitionEntry', CompetitionEntry], ['PublicCompetitionEntry', PublicCompetitionEntry]])('%s: the sport hint is hidden while the stage is locked', async (_, Component) => {
+    expect(await render(Component, sportFinal({ my_stage_ids: [31, 32] }))).toContain(SPORT_HINT)
+    expect(await render(Component, sportFinal())).not.toContain(SPORT_HINT)
+  })
+
+  it('the route details tab shows the stage chips, only with stages', async () => {
+    const html = await render(CompetitionEntry, staged({ tyyppi: 'fixed_points_best_n' }))
+    const routesTab = html.slice(html.indexOf('id="ce-tab-routes"'))
+    expect(routesTab).toContain('data-test="stage-chips"')
+    expect(count(html, 'data-test="stage-chips"')).toBe(2)
+    const plain = await render(CompetitionEntry, baseComp({ tyyppi: 'fixed_points_best_n' }))
+    expect(plain).not.toContain('data-test="stage-chips"')
   })
 })
 

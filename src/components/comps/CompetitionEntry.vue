@@ -79,7 +79,7 @@
           <p v-if="comp.tyyppi == 'sport'" class="ce-hint">{{ t('comps.sport_points_hint') }}</p>
         </template>
         <f7-list class="ce-rows">
-          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]" :data-problem-id="prob.id">
+          <f7-list-item :swipeout="!entryLocked" v-for="prob in sortedProblems" :key="prob.id" class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]" :data-problem-id="prob.id">
             <f7-swipeout-actions v-if="!entryLocked" right>
               <f7-swipeout-button color="red" close @click="() => onDeleted(prob.id)" :confirm-text="t('problem.tick_delete_are_you_sure')">{{ t('comps.delete_ascent') }}</f7-swipeout-button>
             </f7-swipeout-actions>
@@ -188,6 +188,7 @@
 
       <f7-tab id="ce-tab-routes" class="ce-tab-routes">
         <f7-block>
+          <stage-chips v-if="stages.length" :stages="stages" :model-value="stageId" @update:model-value="selectStage" />
           <points-per-route
             v-if="comp.tyyppi == 'variable_points'"
             :last-update="lastUpdate"
