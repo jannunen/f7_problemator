@@ -998,5 +998,17 @@
     "remove_mark": "Poista",
     "remove_mark_above": "Poista tämä ja ylemmät",
     "edit_done": "Valmis"
+  },
+  "stages": {
+    "stage": "Vaihe",
+    "overall": "Kokonaistulos",
+    "closed": "suljettu",
+    "stage_closed": "Tämä vaihe on suljettu. Sen tuloksia ei voi enää muuttaa.",
+    "not_in_stage": "Et ole mukana tässä vaiheessa.",
+    "contender_not_in_stage": "Kilpailija ei ole mukana tässä vaiheessa.",
+    "refused_locked": "Ei tallennettu: tämä vaihe on suljettu.",
+    "refused_not_in_stage": "Ei tallennettu: et ole mukana tässä vaiheessa.",
+    "no_results": "Ei vielä tuloksia.",
+    "position": "Sija"
   }
 }

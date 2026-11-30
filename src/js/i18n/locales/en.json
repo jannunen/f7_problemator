@@ -1025,5 +1025,17 @@
     "remove_mark": "Remove",
     "remove_mark_above": "Remove this and above",
     "edit_done": "Done"
+  },
+  "stages": {
+    "stage": "Stage",
+    "overall": "Overall",
+    "closed": "closed",
+    "stage_closed": "This stage is closed. Its results can no longer be changed.",
+    "not_in_stage": "You are not in this stage.",
+    "contender_not_in_stage": "This contender is not in this stage.",
+    "refused_locked": "Not saved: this stage is closed.",
+    "refused_not_in_stage": "Not saved: you are not in this stage.",
+    "no_results": "No results yet.",
+    "position": "Pos"
   }
 }
