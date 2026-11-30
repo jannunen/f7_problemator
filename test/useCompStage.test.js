@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { useCompStage } from '../src/js/useCompStage.js'
 
 const Q = { id: 31, name: 'Qualifying', sort: 1, status: 'locked' }
@@ -38,6 +38,20 @@ describe('useCompStage', () => {
     expect(s.block.value).toBe('locked')
     expect(s.judgeBlock.value).toBe('locked')
     expect(s.problemsOf([a, b])).toEqual([a])
+  })
+
+  it('test_the_choice_survives_a_refetched_competition_object', () => {
+    // A poll or an invalidation replaces the whole competition object.
+    const comp = ref({ stages: [Q, F], current_stage_id: 32 })
+    const s = useCompStage(() => comp.value)
+    s.select(31)
+    comp.value = { stages: [Q, { ...F, status: 'locked' }], current_stage_id: null, my_stage_ids: [31, 32] }
+    expect(s.stageId.value).toBe(31)
+    // Without a choice it follows the new payload's current stage.
+    const other = ref({ stages: [Q, F], current_stage_id: 31 })
+    const t = useCompStage(() => other.value)
+    other.value = { stages: [Q, F], current_stage_id: 32 }
+    expect(t.stageId.value).toBe(32)
   })
 
   it('test_everything_is_inert_without_stages', () => {

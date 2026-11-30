@@ -80,7 +80,7 @@
         <div class="text-center">
           <span class="dark:text-white text-black text-lg">{{ timeLeft }}</span>
         </div>
-        <div v-if="stageBlockReason" class="p-banner p-banner--info ce-notice" data-test="stage-block">
+        <div v-if="stageBlockReason" class="p-banner p-banner--info ce-notice" data-test="stage-block" role="status">
           <span class="material-icons p-banner__icon" aria-hidden="true">lock</span>
           <div class="p-banner__content">{{ t(blockMessageKey(stageBlockReason)) }}</div>
         </div>
@@ -406,7 +406,13 @@ const compOngoing = computed(() => {
 // The stage this screen shows (useCompStage.js). Without two or more stages:
 // stages empty, stageId null, block null, problemsOf returns its input, and
 // every value below is computed as it was before stages.
-const { stages, stageId, select: selectStage, block: stageBlockReason, problemsOf } = useCompStage(() => props.comp)
+const { stages, stageId, select: chooseStage, block: stageBlockReason, problemsOf } = useCompStage(() => props.comp)
+// A tapped stage chip also reads the competition again, so the stage's
+// status and the climber's entries are the server's, not the page's.
+const selectStage = (id) => {
+  chooseStage(id)
+  queryClient.invalidateQueries({ queryKey: queries.publicCompetition(props.comp.id).queryKey.value })
+}
 // Every entry control follows this one flag: outside the tick window, or in
 // a stage that is closed or the climber is not in. Rows and ticks stay shown.
 const entryLocked = computed(() => !compOngoing.value || stageBlockReason.value != null)

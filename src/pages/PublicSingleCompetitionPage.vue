@@ -26,6 +26,7 @@
 import { useI18n } from 'vue-i18n'
 import { useQuery, useMutation } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
+import { refetchWhileStaged } from '@helpers/compStages.js'
 import { mutations } from '@js/mutations.js'
 import { useClimberStore } from '@js/stores/climber.store.js'
 import { ref, computed } from 'vue'
@@ -66,7 +67,8 @@ if (key != null) {
       alert('no valid competition key')
 }
 
-const { data: comp } = useQuery(queries.publicCompetition(computed(() => (authorized.value ? props.compid : null)), key))
+// A competition with stages is polled (refetchWhileStaged); any other is not.
+const { data: comp } = useQuery({ ...queries.publicCompetition(computed(() => (authorized.value ? props.compid : null)), key), refetchInterval: refetchWhileStaged })
 // "loading" really means "nothing to show yet" — true while still waiting on
 // the key check, the fetch, or (when the key turned out bad) forever, same
 // as the old flow where loading only ever cleared on a successful fetch.

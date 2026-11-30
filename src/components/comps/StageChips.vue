@@ -5,7 +5,7 @@
       :key="s.id"
       type="button"
       class="px-3 py-1 rounded-full border text-sm"
-      :class="isChosen(s) ? 'font-bold bg-gray-200' : ''"
+      :class="isChosen(s) ? 'font-bold bg-gray-200 text-gray-900 dark:bg-gray-600 dark:text-white' : ''"
       :aria-pressed="isChosen(s) ? 'true' : 'false'"
       @click="selectEmit(emit, s)"
     >{{ label(s) }}</button>

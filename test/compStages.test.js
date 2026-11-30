@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import {
   compStageList, defaultStageId, problemStageId, problemsOfStage, isInStage, stageBlock,
   judgeStageBlock, blockMessageKey, stageRefusal, refusalMessageKey, stageEntrants,
-  entryCategoryId, routeStatTotals,
+  entryCategoryId, routeStatTotals, stagePollInterval,
 } from '../src/js/helpers/compStages.js'
 
 const Q = { id: 31, name: 'Qualifying', sort: 1, status: 'locked' }
@@ -127,6 +127,15 @@ describe('compStages', () => {
     expect(routeStatTotals(route, { participants: 6 }, 7)).toEqual({ total: 6, category: 0 })
     // legacy (no per-problem participants): the competition-wide count, as today
     expect(routeStatTotals(route, { total_ascents: 3 }, 7)).toEqual({ total: 80, category: 40 })
+  })
+
+  it('test_stagePollInterval_polls_only_a_competition_with_stages', () => {
+    expect(stagePollInterval(null)).toBe(false)
+    expect(stagePollInterval(undefined)).toBe(false)
+    expect(stagePollInterval({})).toBe(false)
+    expect(stagePollInterval({ stages: [] })).toBe(false)
+    expect(stagePollInterval({ stages: [Q] })).toBe(false)
+    expect(stagePollInterval({ stages: [Q, F] })).toBe(45000)
   })
 
   it('test_every_stages_key_exists_in_en_and_fi', () => {

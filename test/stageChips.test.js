@@ -40,6 +40,13 @@ describe('StageChips', () => {
     }
   })
 
+  it('gives the chosen chip a text colour paired with its background in both themes', async () => {
+    const html = await render({ stages: [Q, F], modelValue: 32 })
+    expect(html).toMatch(/class="[^"]*bg-gray-200 text-gray-900 dark:bg-gray-600 dark:text-white[^"]*"[^>]*aria-pressed="true"/)
+    // The unchosen chip has no background of its own: it keeps the page's text colour.
+    expect(html).toMatch(/class="px-3 py-1 rounded-full border text-sm"[^>]*aria-pressed="false"/)
+  })
+
   it('emits the stage own id when tapped (no test-utils: the handler is the pure selectEmit)', () => {
     const emit = vi.fn()
     selectEmit(emit, F)

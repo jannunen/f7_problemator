@@ -116,7 +116,8 @@
     "checkpoint_failed": "Could not record the checkpoint",
     "top_recorded": "Top recorded",
     "top_failed": "Could not record the top",
-    "unknown_route_numbers": "Not routes of this stage: {numbers}. Nothing was saved."
+    "unknown_route_numbers": "Not routes of this stage: {numbers}. Nothing was saved.",
+    "add_failed": "Could not save the ascent."
   },
   "comps": {
     "standalone_competition_title": "Competition Point Entry",

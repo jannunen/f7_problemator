@@ -2,7 +2,8 @@
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import useDebouncedRef, { debounce } from '@helpers/debouncedRef.js'
-import { useMutation } from '@tanstack/vue-query'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { queries } from '@js/queryKeys.js'
 import { mutations } from '@js/mutations.js'
 import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
@@ -22,10 +23,15 @@ const props = defineProps({
   stageClosed: { type: Boolean, default: false },
 })
 const isStaged = computed(() => props.stages.length > 0)
-// A refused stage write is explained (true); anything else is the caller's.
+// A refused stage write is explained (true) and the competition read again,
+// as the entry screens do; anything else is the caller's.
+const queryClient = useQueryClient()
 const handledAsStageRefusal = (err) => {
   const refusal = stageRefusal(err)
-  if (refusal) toaster(t(refusalMessageKey(refusal, { judge: true })))
+  if (refusal) {
+    toaster(t(refusalMessageKey(refusal, { judge: true })))
+    queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+  }
   return refusal != null
 }
 const contid = ref(null)
@@ -180,7 +186,7 @@ const addStagedAscent = (payload) => {
       }
       ascents.value = Array.isArray(ret?.ascents) ? ret.ascents : []
     })
-    .catch((err) => handledAsStageRefusal(err) || console.log(err))
+    .catch((err) => handledAsStageRefusal(err) || toaster(err?.response?.data?.message || t('judging.add_failed')))
 }
 const fetchStagedAscents = () => {
   if (isNaN(parseInt(contid.value))) return
@@ -292,7 +298,7 @@ watch(() => props.stageId, (now, before) => {
 
   <form v-if="comp != null" action="" name="add_ascents" id="add_ascents">
     <h1 class="my-1 font-bold text-xl">{{ comp.compname }}</h1>
-    <div v-if="stageClosed" data-test="stage-block" class="my-2 p-2 font-bold bg-red-100 border border-red-700 rounded-md">
+    <div v-if="stageClosed" data-test="stage-block" role="status" class="my-2 p-2 font-bold bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100 border border-red-700 rounded-md">
       {{ t('stages.stage_closed') }}
     </div>
 

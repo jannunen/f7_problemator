@@ -168,3 +168,17 @@ export function stageSwitchReset(comp, newStageId, { contid, selected }) {
   if (id === null || id === undefined) return { clearRoutes: true, clearContender: false }
   return { clearRoutes: true, clearContender: stageEntrants(comp, newStageId, [{ id }]).length === 0 }
 }
+
+// How often a competition page reads the competition again: only one with
+// stages is polled (its stages close, its current stage moves on, finalists
+// are entered while the page is open). Without stages: no polling, as today.
+export const STAGE_POLL_MS = 45000
+export function stagePollInterval(comp) {
+  return compStageList(comp).length > 0 ? STAGE_POLL_MS : false
+}
+
+// TanStack Query v5 `refetchInterval` callback: v5 passes the query, whose
+// cached competition is `query.state.data`.
+export function refetchWhileStaged(query) {
+  return stagePollInterval(query?.state?.data)
+}

@@ -61,7 +61,8 @@ const props = defineProps({
   // The public comp-key page: its key may arrive after mount, so the route is
   // chosen by this flag, not by whether a key is there yet.
   public: { type: Boolean, default: false },
-  // The stage shown first (null: Overall).
+  // The stage shown first (null: Overall). Set only by tests (a server render
+  // cannot tap a chip); no screen passes it.
   initialStage: { type: [Number, String], default: null },
 })
 const { t } = useI18n()

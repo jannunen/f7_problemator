@@ -68,7 +68,7 @@
           </div>
         </div>
 
-        <div v-if="stageBlockReason" class="p-banner p-banner--info ce-notice" data-test="stage-block">
+        <div v-if="stageBlockReason" class="p-banner p-banner--info ce-notice" data-test="stage-block" role="status">
           <span class="material-icons p-banner__icon" aria-hidden="true">lock</span>
           <div class="p-banner__content">{{ t(blockMessageKey(stageBlockReason)) }}</div>
         </div>
@@ -368,7 +368,13 @@ const compClimber = computed(() => props.comp.paidregistrations?.find(x => x.id 
 // The stage this screen shows (useCompStage.js). Without two or more stages:
 // stages empty, stageId null, block null, problemsOf returns its input, and
 // every value below is computed as it was before stages.
-const { stages, stageId, select: selectStage, block: stageBlockReason, problemsOf } = useCompStage(() => props.comp)
+const { stages, stageId, select: chooseStage, block: stageBlockReason, problemsOf } = useCompStage(() => props.comp)
+// A tapped stage chip also reads the competition again, so the stage's
+// status and the climber's entries are the server's, not the page's.
+const selectStage = (id) => {
+  chooseStage(id)
+  queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+}
 // The climber's category in the chosen stage (a finalist may be in another);
 // today's registration category without stages.
 const entryCategory = computed(() => entryCategoryId(props.comp, stageId.value, climber.value?.id, compClimber.value?.pivot?.serieid))

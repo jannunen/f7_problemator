@@ -1,7 +1,7 @@
 <template>
   <f7-block>
     <h1 class="my-1 font-bold text-xl">Judging sheet - sport climbing</h1>
-    <div v-if="stageClosed" data-test="stage-block" class="my-2 p-2 font-bold bg-red-100 border border-red-700 rounded-md">
+    <div v-if="stageClosed" data-test="stage-block" role="status" class="my-2 p-2 font-bold bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100 border border-red-700 rounded-md">
       {{ t('stages.stage_closed') }}
     </div>
     <div class="my-2">
@@ -176,7 +176,8 @@ import { useI18n } from 'vue-i18n'
 import useDebouncedRef, { debounce } from '@helpers/debouncedRef.js'
 import { toaster, alert } from '@js/helpers/notifications.js'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useMutation } from '@tanstack/vue-query'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { queries } from '@js/queryKeys.js'
 import api from '@js/api.js';
 import { mutations } from '@js/mutations.js'
 import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, sportRoutesFor, stageSwitchReset } from '@helpers/compStages.js'
@@ -196,10 +197,15 @@ const props = defineProps({
   stageClosed: { type: Boolean, default: false },
 })
 const isStaged = computed(() => props.stages.length > 0)
-// A refused stage write is explained (true); anything else is the caller's.
+// A refused stage write is explained (true) and the competition read again,
+// as the entry screens do; anything else is the caller's.
+const queryClient = useQueryClient()
 const handledAsStageRefusal = (err) => {
   const refusal = stageRefusal(err)
-  if (refusal) toaster(t(refusalMessageKey(refusal, { judge: true })))
+  if (refusal) {
+    toaster(t(refusalMessageKey(refusal, { judge: true })))
+    queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+  }
   return refusal != null
 }
 
@@ -295,6 +301,10 @@ const addSportAscent = () => {
     })
     .catch((err) => {
       if (handledAsStageRefusal(err)) return
+      if (isStaged.value) {
+        toaster(err?.response?.data?.message || t('judging.add_failed'))
+        return
+      }
       alert(err)
     })
 }
