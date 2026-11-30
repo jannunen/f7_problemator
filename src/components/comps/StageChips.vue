@@ -7,13 +7,14 @@
       class="px-3 py-1 rounded-full border text-sm"
       :class="isChosen(s) ? 'font-bold bg-gray-200' : ''"
       :aria-pressed="isChosen(s) ? 'true' : 'false'"
-      @click="emit('update:modelValue', s.id)"
+      @click="selectEmit(emit, s)"
     >{{ label(s) }}</button>
   </div>
 </template>
 
 <script setup>
 import { useI18n } from 'vue-i18n'
+import { selectEmit } from '@helpers/compStages.js'
 
 const props = defineProps({
   stages: { type: Array, default: () => [] },

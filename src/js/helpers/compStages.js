@@ -10,7 +10,7 @@ export function compStageList(comp) {
   if (!Array.isArray(stages)) return []
   const valid = stages.filter((s) => s && typeof s === 'object' && s.id != null)
   if (valid.length < 2) return []
-  return [...valid].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id))
+  return [...valid].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || Number(a.id) - Number(b.id) || String(a.id).localeCompare(String(b.id)))
 }
 
 export function defaultStageId(comp) {
@@ -24,7 +24,12 @@ export function defaultStageId(comp) {
 
 export function problemStageId(problem, list) {
   const id = problem?.pivot?.stage_id
-  return id !== null && id !== undefined ? id : list[0].id
+  return id !== null && id !== undefined ? id : (list[0]?.id ?? null)
+}
+
+// What a stage chip emits when tapped.
+export function selectEmit(emit, stage) {
+  emit('update:modelValue', stage.id)
 }
 
 export function problemsOfStage(problems, list, stageId) {
