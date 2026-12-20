@@ -1,78 +1,10 @@
 <template>
   <div v-if="comp != null" class="ce">
 
-    <!-- Reference, not the task: what the competition is and when. The same
-         shape as the header a climber saw before registering. -->
-    <header class="ce-head">
-      <h1 class="ce-head__name">{{ comp.name }}</h1>
-      <div class="ce-chips">
-        <p-badge class="ce-chip ce-chip--type">{{ t('comps.' + comp.tyyppi) }}</p-badge>
-        <p-badge v-if="comp.tyyppi == 'fixed_points_best_n' && comp.nbest" class="ce-chip">{{ t('comps.best_n_count', { n: comp.nbest }) }}</p-badge>
-      </div>
-      <dl class="ce-facts">
-        <dt>{{ t('comps.location') }}</dt>
-        <dd>{{ comp.location ?? t('comps.location_not_set') }}</dd>
-        <dt>{{ t('comps.venue_opens') }}</dt>
-        <dd>{{ toLocalTime(comp.compdate) }}</dd>
-        <dt>{{ t('comps.timespan') }}</dt>
-        <dd>{{ windowLabel(comp.timespan_start, comp.timespan_end, toLocalTime, t('comps.no_time_limit')) }}</dd>
-      </dl>
-      <dl class="ce-counts">
-        <div class="ce-count">
-          <dt>{{ t('comps.problems') }}</dt>
-          <dd>{{ sortedProblems.length }}</dd>
-        </div>
-        <div class="ce-count">
-          <dt>{{ t('comps.participants') }}</dt>
-          <dd>{{ comp.paidregistrations?.length }}</dd>
-        </div>
-        <div class="ce-count ce-count--id">
-          <dt>ID</dt>
-          <dd>{{ comp.id }}</dd>
-        </div>
-      </dl>
-    </header>
-
-    <div v-if="sortedProblems.length == 0" class="p-banner p-banner--info ce-notice" data-test="comp-no-problems">
-      <span class="material-icons p-banner__icon" aria-hidden="true">info</span>
-      <div class="p-banner__content">{{ t('comps.no_problems_yet') }}</div>
-    </div>
-
-    <f7-toolbar tabbar class="ce-tabbar">
-      <f7-link tab-link="#ce-tab-entry" tab-link-active>{{ t('comps.point_entry') }}</f7-link>
-      <f7-link tab-link="#ce-tab-results">{{ t('comps.open_results') }}</f7-link>
-      <f7-link tab-link="#ce-tab-routes">{{ t('comps.route_details') }}</f7-link>
-    </f7-toolbar>
-    <f7-tabs>
-      <f7-tab id="ce-tab-entry" tab-active>
-
-      <div v-if="compOngoing " class="ce-live">
-
-        <!-- Stays under the navbar while the list scrolls: the clock and the
-             tally are what a climber looks up for between attempts. -->
-        <div class="ce-bar" data-test="comp-bar">
-          <div class="ce-bar__time" :class="{ 'ce-bar__time--urgent': timeLeft?.urgent }" role="timer">
-            <i class="material-icons" aria-hidden="true">timer</i>
-            <template v-if="timeLeft">
-              <span v-if="timeLeft.days > 0" class="ce-bar__days">{{ t('comps.days_short', { n: timeLeft.days }) }}</span>
-              <span class="ce-bar__clock">{{ timeLeft.clock }}</span>
-              <span class="ce-bar__unit">{{ t('comps.time_left') }}</span>
-            </template>
-            <span v-else class="ce-bar__nolimit">{{ t('comps.no_time_limit') }}</span>
-          </div>
-          <div class="ce-bar__ticks">
-            <span class="ce-bar__count">{{ tickCount }}</span><span class="ce-bar__total">/{{ sortedProblems.length }}</span>
-            <span class="ce-bar__unit">{{ t('comps.ticked') }}</span>
-          </div>
-        </div>
-
-        <template v-if="sortedProblems.length > 0">
-          <p v-if="!isLadderType" class="ce-hint">{{ t('comps.delete_ascent_hint') }}</p>
-          <p v-else class="ce-hint">{{ t('comps.delete_ascent_hint_swipe') }}</p>
-          <p v-if="comp.tyyppi == 'sport'" class="ce-hint">{{ t('comps.sport_points_hint') }}</p>
-        </template>
-        <f7-list class="ce-rows">
-          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]">
+    <!-- One row, two places: the point-entry list and the map's selected route.
+         Defined here, ahead of both, so they can never drift apart. -->
+    <define-row v-slot="{ prob }">
+      <f7-list-item swipeout class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]">
             <f7-swipeout-actions right>
               <f7-swipeout-button color="red" close @click="() => onDeleted(prob.id)" :confirm-text="t('problem.tick_delete_are_you_sure')">{{ t('comps.delete_ascent') }}</f7-swipeout-button>
             </f7-swipeout-actions>
@@ -165,6 +97,81 @@
               ><i class="icon f7-icons" style="font-size: 22px;" aria-hidden="true">trash</i></button>
             </template>
           </f7-list-item>
+    </define-row>
+
+    <!-- Reference, not the task: what the competition is and when. The same
+         shape as the header a climber saw before registering. -->
+    <header class="ce-head">
+      <h1 class="ce-head__name">{{ comp.name }}</h1>
+      <div class="ce-chips">
+        <p-badge class="ce-chip ce-chip--type">{{ t('comps.' + comp.tyyppi) }}</p-badge>
+        <p-badge v-if="comp.tyyppi == 'fixed_points_best_n' && comp.nbest" class="ce-chip">{{ t('comps.best_n_count', { n: comp.nbest }) }}</p-badge>
+      </div>
+      <dl class="ce-facts">
+        <dt>{{ t('comps.location') }}</dt>
+        <dd>{{ comp.location ?? t('comps.location_not_set') }}</dd>
+        <dt>{{ t('comps.venue_opens') }}</dt>
+        <dd>{{ toLocalTime(comp.compdate) }}</dd>
+        <dt>{{ t('comps.timespan') }}</dt>
+        <dd>{{ windowLabel(comp.timespan_start, comp.timespan_end, toLocalTime, t('comps.no_time_limit')) }}</dd>
+      </dl>
+      <dl class="ce-counts">
+        <div class="ce-count">
+          <dt>{{ t('comps.problems') }}</dt>
+          <dd>{{ sortedProblems.length }}</dd>
+        </div>
+        <div class="ce-count">
+          <dt>{{ t('comps.participants') }}</dt>
+          <dd>{{ comp.paidregistrations?.length }}</dd>
+        </div>
+        <div class="ce-count ce-count--id">
+          <dt>ID</dt>
+          <dd>{{ comp.id }}</dd>
+        </div>
+      </dl>
+    </header>
+
+    <div v-if="sortedProblems.length == 0" class="p-banner p-banner--info ce-notice" data-test="comp-no-problems">
+      <span class="material-icons p-banner__icon" aria-hidden="true">info</span>
+      <div class="p-banner__content">{{ t('comps.no_problems_yet') }}</div>
+    </div>
+
+    <f7-toolbar tabbar class="ce-tabbar">
+      <f7-link tab-link="#ce-tab-entry" tab-link-active>{{ t('comps.point_entry') }}</f7-link>
+      <f7-link tab-link="#ce-tab-results">{{ t('comps.open_results') }}</f7-link>
+      <f7-link tab-link="#ce-tab-routes">{{ t('comps.route_details') }}</f7-link>
+      <f7-link v-if="hasMapRoutes" tab-link="#ce-tab-map" data-test="comp-map-tab">{{ t('comps.map') }}</f7-link>
+    </f7-toolbar>
+    <f7-tabs>
+      <f7-tab id="ce-tab-entry" tab-active>
+
+      <div v-if="compOngoing " class="ce-live">
+
+        <!-- Stays under the navbar while the list scrolls: the clock and the
+             tally are what a climber looks up for between attempts. -->
+        <div class="ce-bar" data-test="comp-bar">
+          <div class="ce-bar__time" :class="{ 'ce-bar__time--urgent': timeLeft?.urgent }" role="timer">
+            <i class="material-icons" aria-hidden="true">timer</i>
+            <template v-if="timeLeft">
+              <span v-if="timeLeft.days > 0" class="ce-bar__days">{{ t('comps.days_short', { n: timeLeft.days }) }}</span>
+              <span class="ce-bar__clock">{{ timeLeft.clock }}</span>
+              <span class="ce-bar__unit">{{ t('comps.time_left') }}</span>
+            </template>
+            <span v-else class="ce-bar__nolimit">{{ t('comps.no_time_limit') }}</span>
+          </div>
+          <div class="ce-bar__ticks">
+            <span class="ce-bar__count">{{ tickCount }}</span><span class="ce-bar__total">/{{ sortedProblems.length }}</span>
+            <span class="ce-bar__unit">{{ t('comps.ticked') }}</span>
+          </div>
+        </div>
+
+        <template v-if="sortedProblems.length > 0">
+          <p v-if="!isLadderType" class="ce-hint">{{ t('comps.delete_ascent_hint') }}</p>
+          <p v-else class="ce-hint">{{ t('comps.delete_ascent_hint_swipe') }}</p>
+          <p v-if="comp.tyyppi == 'sport'" class="ce-hint">{{ t('comps.sport_points_hint') }}</p>
+        </template>
+        <f7-list class="ce-rows">
+          <reuse-row v-for="prob in sortedProblems" :key="prob.id" :prob="prob" />
         </f7-list>
       </div>
       <div v-else class="p-banner p-banner--warning ce-notice" data-test="comp-not-running">
@@ -215,6 +222,37 @@
           </div>
         </f7-block>
       </f7-tab>
+      <f7-tab v-if="hasMapRoutes" id="ce-tab-map" class="ce-tab-map">
+        <f7-block>
+          <comp-map :model="mapModel" :selected-id="mapSelectedId" :reset-label="t('comps.map_reset')" @select="onMapSelect" />
+          <p v-if="!mapSelected" class="ce-hint" data-test="comp-map-hint">{{ t('comps.map_tap_hint') }}</p>
+          <div v-else ref="mapRouteRef" class="ce-map-route" data-test="comp-map-route">
+            <div class="ce-map-route__head">
+              <div class="ce-id">
+                <span class="ce-id__num">{{ mapSelected.pivot.num }}</span>
+                <span class="ce-id__swatch" :style="getStyles(mapSelected)" aria-hidden="true"></span>
+                <span class="ce-id__tag">{{ right(mapSelected?.tag,4) }}</span>
+              </div>
+              <div class="ce-route-row__facts">
+                <span v-if="mapSelected.grade?.name" class="ce-route-row__fact ce-route-row__grade">{{ mapSelected.grade.name }}</span>
+                <span v-if="mapSelected.colour?.name" class="ce-route-row__fact">{{ mapSelected.colour.name }}</span>
+                <span v-if="mapSelected.wall?.wallchar" class="ce-route-row__fact">{{ mapSelected.wall.wallchar }}<template v-if="mapSelected.wall.walldesc"> · {{ mapSelected.wall.walldesc }}</template></span>
+              </div>
+              <button type="button" class="ce-map-route__close" data-test="comp-map-close" :aria-label="t('comps.map_close')" :title="t('comps.map_close')" @click="mapSelectedId = null">
+                <i class="material-icons" aria-hidden="true">close</i>
+              </button>
+            </div>
+            <f7-list v-if="compOngoing" class="ce-rows">
+              <reuse-row :prob="mapSelected" />
+            </f7-list>
+            <div v-else class="p-banner p-banner--warning ce-notice" data-test="comp-map-not-running">
+              <span class="material-icons p-banner__icon" aria-hidden="true">schedule</span>
+              <div class="p-banner__content">{{ t('comps.the_comp_has_not_started_yet') }}</div>
+            </div>
+          </div>
+          <p v-if="mapModel.unplaced.length" class="ce-hint" data-test="comp-map-unplaced">{{ t('comps.map_not_placed', { routes: mapModel.unplaced.map(p => p.pivot.num).join(', ') }) }}</p>
+        </f7-block>
+      </f7-tab>
     </f7-tabs>
     <div v-if="errors" class="p-banner p-banner--error ce-notice" role="alert">{{ errors }}</div>
   </div>
@@ -227,7 +265,7 @@ import { mutations } from '@js/mutations.js'
 import { useClimberStore } from '@js/stores/climber.store.js'
 import { f7 } from 'framework7-vue'
 
-import { onUnmounted, watch, computed, ref } from 'vue'
+import { onUnmounted, watch, computed, ref, nextTick } from 'vue'
 import PButton from '@components/PButton.vue'
 import { right } from '@js/helpers'
 import duration from 'dayjs/plugin/duration'
@@ -237,6 +275,11 @@ import PointsPerRoute from './PointsPerRoute.vue'
 import ShowResults from './ShowResults.vue'
 import { webendpoint } from '@js/api.js'
 import CheckpointLadder from './CheckpointLadder.vue'
+import CompMap from './CompMap.vue'
+import { createReusableTemplate } from '@helpers/createReusableTemplate.js'
+import { buildCompMapModel, isPlaced } from '@helpers/compMap.js'
+import { useGymStore } from '@js/stores/gym.store.js'
+import { useProfileGym, useProfileWalls } from '@js/useProfileSlice.js'
 import { useCheckpointLadders } from '@js/useCheckpointLadders.js'
 import { TRIES_AND_BONUS_TYPES } from '@helpers/checkpoints.js'
 
@@ -255,6 +298,8 @@ dayjs.extend(timezone)
 const props = defineProps({
   comp: Object,
 })
+
+const [DefineRow, ReuseRow] = createReusableTemplate()
 
 const getPointsPerProblem = (num) => {
   if (pointRules.value == null) {
@@ -622,8 +667,9 @@ const saveTickFor = (id, triesBonus) => {
     })
 }
 const getStyles = (prob) => {
-  const htmlcolour = prob.colour.code
-  const textcolor = prob.colour.textcolor
+  // A route promoted from a route plan can have no colour yet.
+  const htmlcolour = prob.colour?.code
+  const textcolor = prob.colour?.textcolor
   return {
     'background-color': htmlcolour,
     color: textcolor,
@@ -663,6 +709,36 @@ const sortedProblems = computed(() => {
   }
   return probs
 })
+
+// ---- Map tab -----------------------------------------------------------------
+// The same routes, in the same order as the list above (so category-bound and
+// hidden ones behave identically), drawn on the gym's own map. Comp routes are
+// usually deactivated problems once the comp is over, so this reads the comp's
+// own list and never the gym's live problems. Routes without a map position
+// are listed under the map, not dropped; with none placed there is no tab.
+const gymStore = useGymStore()
+const mapGymid = computed(() => gymStore.gymid)
+const mapGym = useProfileGym(mapGymid)
+const mapWalls = useProfileWalls(mapGymid)
+const hasMapRoutes = computed(() => sortedProblems.value.some(isPlaced))
+const mapModel = computed(() => buildCompMapModel({
+  config: mapGym.value?.gym_map_config,
+  walls: mapWalls.value,
+  problems: sortedProblems.value,
+  tickedIds: Object.keys(props.comp?.userticks || {}),
+}))
+const mapSelectedId = ref(null)
+const mapSelected = computed(() => sortedProblems.value.find(p => p.id === mapSelectedId.value) ?? null)
+// Tapping the selected route again puts it away.
+const mapRouteRef = ref(null)
+// The map is tall, so the selected route's controls open below the fold: bring
+// them into view, or a tap looks like it did nothing but draw a ring.
+const onMapSelect = (id) => {
+  mapSelectedId.value = mapSelectedId.value === id ? null : id
+  if (mapSelectedId.value !== null) {
+    nextTick(() => mapRouteRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
+  }
+}
 </script>
 
 <style>
@@ -1128,5 +1204,21 @@ const sortedProblems = computed(() => {
   .ce-trash {
     transition: none;
   }
+}
+
+/* ---- Map tab ---- */
+.ce-map-route { margin-top: 0.75rem; }
+.ce-map-route__head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.ce-map-route__close {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--p-text);
 }
 </style>

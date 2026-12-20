@@ -62,6 +62,8 @@ import { useAuthStore } from '@js/stores/auth.store.js'
 import { useGymStore } from '@js/stores/gym.store.js'
 import $ from 'dom7'
 import { f7, f7ready } from 'framework7-vue'
+import { useClimberStore } from '@js/stores/climber.store.js'
+import { compsHappeningToday, wasAskedToday, markAskedToday } from '@js/helpers/compToday.js'
 
 export default {
   components: { BottomTabBar, LeftSidepanel, ErrorBoundary },
@@ -98,6 +100,24 @@ export default {
     // background refetches must not log a climber out over a wifi blip. See
     // helpers/profileBootstrapError.js for the gate and why it lives there.
     logoutOnProfileBootstrapFailure(profileQuery, () => authStore.logout())
+    // Registered for a competition that happens today: ask straight away
+    // whether to go to it, once per comp per day (see helpers/compToday.js).
+    const climberStore = useClimberStore()
+    const { data: compsData } = useQuery({ ...queries.competitions() })
+    const askAboutTodaysComp = () => {
+      const climber = climberStore.climber
+      if (!authStore.isAuthenticated || !climber || !compsData.value) return
+      const comp = compsHappeningToday(compsData.value, climber.id).find((c) => !wasAskedToday(c))
+      if (!comp) return
+      markAskedToday(comp)
+      f7ready(() => {
+        f7.dialog.confirm(t('comps.today_prompt_text', { name: comp.name }), t('comps.today_prompt_title'), () => {
+          f7.views.main.router.navigate(`/competitions/${comp.id}`)
+        })
+      })
+    }
+    watch(() => [compsData.value, climberStore.climber, authStore.isAuthenticated], askAboutTodaysComp, { immediate: true })
+
     // Read from where the page is actually served rather than configured, so
     // it cannot disagree with the origin pushState will check it against.
     // See platform.js for what that disagreement costs.
