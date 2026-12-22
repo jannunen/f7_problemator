@@ -9,7 +9,7 @@ import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
 import { toaster } from '@helpers/notifications.js'
 import api from '@js/api.js'
-import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, stageSwitchReset } from '@helpers/compStages.js'
+import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: addTopJudgingMutate } = useMutation(mutations.addTopJudging())
 const { mutateAsync: addCheckpointJudgingMutate } = useMutation(mutations.addCheckpointJudging())
@@ -177,13 +177,17 @@ const addAscent = () => {
 }
 
 // A competition with stages: the gated backend route, never the legacy host.
+// The chosen stage/contender are captured now: if either changed by the time
+// this resolves, the response is another context's and must not be shown.
 const addStagedAscent = (payload) => {
+  const requested = { stageId: props.stageId, contid: contid.value }
   return api.addCompAscent(payload)
     .then((ret) => {
       if (ret?.error) {
         toaster(ret.message)
         return
       }
+      if (!judgingResponseStillApplies(requested, { stageId: props.stageId, contid: contid.value })) return
       ascents.value = Array.isArray(ret?.ascents) ? ret.ascents : []
     })
     .catch((err) => handledAsStageRefusal(err) || toaster(err?.response?.data?.message || t('judging.add_failed')))

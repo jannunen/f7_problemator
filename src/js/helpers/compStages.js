@@ -4,6 +4,15 @@
 // virtual, so nothing here assumes a colour, tag or grade.
 
 const same = (a, b) => a != null && b != null && String(a) === String(b)
+const sameOrBothNullish = (a, b) => (a == null && b == null) || same(a, b)
+
+// Whether a judging write's response still belongs on screen: false once the
+// chosen stage or contender changed while the write was in flight, so the
+// caller must discard it instead of showing another stage's or contender's
+// ascents under the current one.
+export function judgingResponseStillApplies(requested, current) {
+  return sameOrBothNullish(requested?.stageId, current?.stageId) && sameOrBothNullish(requested?.contid, current?.contid)
+}
 
 export function compStageList(comp) {
   const stages = comp?.stages

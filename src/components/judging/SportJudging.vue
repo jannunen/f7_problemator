@@ -180,7 +180,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import api from '@js/api.js';
 import { mutations } from '@js/mutations.js'
-import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, sportRoutesFor, stageSwitchReset } from '@helpers/compStages.js'
+import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, sportRoutesFor, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: removeJudgeAscentMutate } = useMutation(mutations.removeJudgeAscent())
 const clearSearch= () => {
@@ -290,8 +290,12 @@ const addSportAscent = () => {
     comp_id: props.comp.id,
   }
 
+  // The chosen stage/contender are captured now: if either changed by the
+  // time this resolves, the response is another context's and must not be shown.
+  const requested = { stageId: props.stageId, contid: contid.value }
     api.addCompAscent(params)
     .then((ret) => {
+      if (!judgingResponseStillApplies(requested, { stageId: props.stageId, contid: contid.value })) return
       ascents.value = ret.ascents
       sportPoints.value = null
       time_manual.value = null

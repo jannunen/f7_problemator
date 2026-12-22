@@ -3,7 +3,7 @@ import { readFileSync } from 'fs'
 import {
   compStageList, defaultStageId, problemStageId, problemsOfStage, isInStage, stageBlock,
   judgeStageBlock, blockMessageKey, stageRefusal, refusalMessageKey, stageEntrants,
-  entryCategoryId, routeStatTotals, stagePollInterval,
+  entryCategoryId, routeStatTotals, stagePollInterval, judgingResponseStillApplies,
 } from '../src/js/helpers/compStages.js'
 
 const Q = { id: 31, name: 'Qualifying', sort: 1, status: 'locked' }
@@ -136,6 +136,20 @@ describe('compStages', () => {
     expect(stagePollInterval({ stages: [] })).toBe(false)
     expect(stagePollInterval({ stages: [Q] })).toBe(false)
     expect(stagePollInterval({ stages: [Q, F] })).toBe(45000)
+  })
+
+  it('test_judgingResponseStillApplies_is_false_once_the_stage_or_contender_changed_mid_flight', () => {
+    const requested = { stageId: 31, contid: 501 }
+    expect(judgingResponseStillApplies(requested, { stageId: 31, contid: 501 })).toBe(true)
+    // The judge tapped a different stage chip while the write was in flight.
+    expect(judgingResponseStillApplies(requested, { stageId: 32, contid: 501 })).toBe(false)
+    // The judge picked a different contender while the write was in flight.
+    expect(judgingResponseStillApplies(requested, { stageId: 31, contid: 502 })).toBe(false)
+    // Not staged: both sides carry no stage id, which is not a mismatch.
+    expect(judgingResponseStillApplies({ stageId: null, contid: 501 }, { stageId: null, contid: 501 })).toBe(true)
+    expect(judgingResponseStillApplies({ stageId: undefined, contid: 501 }, { stageId: undefined, contid: 501 })).toBe(true)
+    // No contender was chosen yet, on either side.
+    expect(judgingResponseStillApplies({ stageId: 31, contid: null }, { stageId: 31, contid: null })).toBe(true)
   })
 
   it('test_every_stages_key_exists_in_en_and_fi', () => {
