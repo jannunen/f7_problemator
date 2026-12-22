@@ -1010,6 +1010,9 @@
     "contender_not_in_stage": "Kilpailija ei ole mukana tässä vaiheessa.",
     "refused_locked": "Ei tallennettu: tämä vaihe on suljettu.",
     "refused_not_in_stage": "Ei tallennettu: et ole mukana tässä vaiheessa.",
+    "refused_locked_foreign": "Ei tallennettu: {stage} on suljettu.",
+    "refused_not_in_stage_foreign": "Ei tallennettu: et ole mukana vaiheessa {stage}.",
+    "contender_not_in_stage_foreign": "Kilpailija ei ole mukana vaiheessa {stage}.",
     "no_results": "Ei vielä tuloksia.",
     "position": "Sija",
     "load_failed": "Vaiheen tuloksia ei voitu ladata."

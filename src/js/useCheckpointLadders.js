@@ -2,7 +2,7 @@ import { ref, onUnmounted } from 'vue'
 import * as ladder from '@helpers/ladder.js'
 import { createLadderSync } from '@helpers/ladderSync.js'
 import { myCheckpointFor } from '@helpers/checkpoints.js'
-import { stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
+import { stageRefusal, refusalMessageKey, refusalMessageParams } from '@helpers/compStages.js'
 
 /**
  * The climber's zone tries ladders on one competition page.
@@ -162,7 +162,7 @@ export function useCheckpointLadders({
   // state and the next tap builds on it; nothing is kept for Retry.
   // lockedReason stays as it is: the other stages' routes still take writes.
   const refuse = (pid, refusal) => {
-    sync.drop(pid)
+    sync.block(pid)
     if (retopTimers[pid]) {
       cancelRetop(pid)
       setTopBusy(pid, false)
@@ -172,7 +172,7 @@ export function useCheckpointLadders({
     delete rest[pid]
     local.value = rest
     version.value++
-    setError(pid, t(refusalMessageKey(refusal)))
+    setError(pid, t(refusalMessageKey(refusal, { stages: comp()?.stages }), refusalMessageParams(refusal)))
     onStageRefusal(refusal)
   }
 

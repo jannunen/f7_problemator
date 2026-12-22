@@ -9,7 +9,7 @@ import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
 import { toaster } from '@helpers/notifications.js'
 import api from '@js/api.js'
-import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
+import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, refusalMessageParams, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: addTopJudgingMutate } = useMutation(mutations.addTopJudging())
 const { mutateAsync: addCheckpointJudgingMutate } = useMutation(mutations.addCheckpointJudging())
@@ -29,7 +29,7 @@ const queryClient = useQueryClient()
 const handledAsStageRefusal = (err) => {
   const refusal = stageRefusal(err)
   if (refusal) {
-    toaster(t(refusalMessageKey(refusal, { judge: true })))
+    toaster(t(refusalMessageKey(refusal, { judge: true, stages: props.stages }), refusalMessageParams(refusal)))
     queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
   }
   return refusal != null

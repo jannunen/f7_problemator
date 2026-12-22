@@ -180,7 +180,7 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import api from '@js/api.js';
 import { mutations } from '@js/mutations.js'
-import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, sportRoutesFor, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
+import { stageEntrants, ascentsOfStage, stageRefusal, refusalMessageKey, refusalMessageParams, sportRoutesFor, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: removeJudgeAscentMutate } = useMutation(mutations.removeJudgeAscent())
 const clearSearch= () => {
@@ -203,7 +203,7 @@ const queryClient = useQueryClient()
 const handledAsStageRefusal = (err) => {
   const refusal = stageRefusal(err)
   if (refusal) {
-    toaster(t(refusalMessageKey(refusal, { judge: true })))
+    toaster(t(refusalMessageKey(refusal, { judge: true, stages: props.stages }), refusalMessageParams(refusal)))
     queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
   }
   return refusal != null
