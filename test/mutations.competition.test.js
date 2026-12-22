@@ -17,6 +17,7 @@ vi.mock('@js/queryClient', () => ({
   queryClient: {
     setQueryData: vi.fn(),
     invalidateQueries: vi.fn(),
+    cancelQueries: vi.fn().mockResolvedValue(undefined),
   },
 }))
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   api.addCheckpointAscent.mockReset()
   queryClient.setQueryData.mockReset()
   queryClient.invalidateQueries.mockReset()
+  queryClient.cancelQueries.mockReset().mockResolvedValue(undefined)
 })
 
 // Captures the (key, updater) setQueryData was called with and runs the
@@ -42,6 +44,18 @@ beforeEach(() => {
 const patched = (old) => {
   const [key, updater] = queryClient.setQueryData.mock.calls.at(-1)
   return { key, next: updater(old) }
+}
+
+// The 45s competition poll (refetchWhileStaged / the entry pages' own
+// refetchInterval) can already be in flight, built from data from before
+// this write landed; without cancelling it first, its stale response can
+// resolve after this patch and silently clobber it. `exact: true` so
+// cancelling one competition's query never touches another's in-flight fetch.
+const expectCancelledBeforePatch = (queryKey) => {
+  expect(queryClient.cancelQueries).toHaveBeenCalledWith({ queryKey, exact: true })
+  const cancelOrder = queryClient.cancelQueries.mock.invocationCallOrder.at(-1)
+  const patchOrder = queryClient.setQueryData.mock.invocationCallOrder.at(-1)
+  expect(cancelOrder).toBeLessThan(patchOrder)
 }
 
 describe('mutations.saveCheckpoint', () => {
@@ -110,6 +124,14 @@ describe('mutations.saveCheckpoint', () => {
     const { next } = patched(undefined)
     expect(next).toBeUndefined()
   })
+
+  // The 45s poll can be in flight with a pre-save snapshot; without
+  // cancelling it first, its stale response can land after this patch and
+  // silently undo it until the next poll.
+  it('cancels the competition query before patching it, so an in-flight 45s poll cannot clobber the save', () => {
+    mutations.saveCheckpoint().onSuccess({ score: 1 }, { compid: 7, problemid: 42 })
+    expectCancelledBeforePatch(['competition', 7])
+  })
 })
 
 describe('mutations.publicSaveCheckpoint', () => {
@@ -126,6 +148,11 @@ describe('mutations.publicSaveCheckpoint', () => {
 
     const [key] = queryClient.setQueryData.mock.calls.at(-1)
     expect(key).toEqual(['public-competition', 7])
+  })
+
+  it('cancels the public-competition query before patching it', () => {
+    mutations.publicSaveCheckpoint().onSuccess({ score: 25 }, { compid: 7, problemid: 42 })
+    expectCancelledBeforePatch(['public-competition', 7])
   })
 })
 
@@ -151,6 +178,11 @@ describe('mutations.deleteCheckpoint', () => {
     expect(next.my_checkpoint_tries).toEqual({})
     expect(next.my_checkpoint_scores).toEqual({})
   })
+
+  it('cancels the competition query before patching it', () => {
+    mutations.deleteCheckpoint().onSuccess({ ok: true }, { compid: 7, problemid: 42 })
+    expectCancelledBeforePatch(['competition', 7])
+  })
 })
 
 describe('mutations.publicDeleteCheckpoint', () => {
@@ -167,6 +199,11 @@ describe('mutations.publicDeleteCheckpoint', () => {
 
     const [key] = queryClient.setQueryData.mock.calls.at(-1)
     expect(key).toEqual(['public-competition', 7])
+  })
+
+  it('cancels the public-competition query before patching it', () => {
+    mutations.publicDeleteCheckpoint().onSuccess({ ok: true }, { compid: 7, problemid: 42 })
+    expectCancelledBeforePatch(['public-competition', 7])
   })
 })
 
@@ -187,6 +224,11 @@ describe('mutations.getPointsPerRoute', () => {
     expect(key).toEqual(['competition', 7])
     expect(next.points_per_route).toBe(data)
   })
+
+  it('cancels the competition query before patching it', () => {
+    mutations.getPointsPerRoute().onSuccess({ points_for_route: [] }, { compid: 7 })
+    expectCancelledBeforePatch(['competition', 7])
+  })
 })
 
 describe('mutations.publicGetPointsPerRoute', () => {
@@ -203,6 +245,11 @@ describe('mutations.publicGetPointsPerRoute', () => {
 
     const [key] = queryClient.setQueryData.mock.calls.at(-1)
     expect(key).toEqual(['public-competition', 7])
+  })
+
+  it('cancels the public-competition query before patching it', () => {
+    mutations.publicGetPointsPerRoute().onSuccess({}, { compid: 7 })
+    expectCancelledBeforePatch(['public-competition', 7])
   })
 })
 
@@ -233,6 +280,11 @@ describe('mutations.registerToComp', () => {
     expect(next.unpaidregistrations).toEqual([row])
     expect(next.paidregistrations).toEqual([])
   })
+
+  it('cancels the competition query before patching it', () => {
+    mutations.registerToComp().onSuccess({ participates: { pivot: { paid: true } } }, { compid: 7, category: 2 })
+    expectCancelledBeforePatch(['competition', 7])
+  })
 })
 
 describe('mutations.unRegisterToComp', () => {
@@ -255,6 +307,11 @@ describe('mutations.unRegisterToComp', () => {
     expect(key).toEqual(['competition', 7])
     expect(next.paidregistrations).toEqual([{ id: 9, pivot: { serieid: 3 } }])
     expect(next.unpaidregistrations).toEqual([])
+  })
+
+  it('cancels the competition query before patching it', () => {
+    mutations.unRegisterToComp().onSuccess({ message: 'ok' }, { compid: 7, category: 2, contenderid: 5 })
+    expectCancelledBeforePatch(['competition', 7])
   })
 })
 
