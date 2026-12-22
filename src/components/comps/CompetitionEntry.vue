@@ -46,6 +46,8 @@
     <f7-tabs>
       <f7-tab id="ce-tab-entry" tab-active>
 
+      <stage-chips v-if="stages.length" :stages="stages" :model-value="stageId" @update:model-value="selectStage" />
+
       <div v-if="compOngoing " class="ce-live">
 
         <!-- Stays under the navbar while the list scrolls: the clock and the
@@ -66,14 +68,19 @@
           </div>
         </div>
 
-        <template v-if="sortedProblems.length > 0">
+        <div v-if="stageBlockReason" class="p-banner p-banner--info ce-notice" data-test="stage-block" role="status">
+          <span class="material-icons p-banner__icon" aria-hidden="true">lock</span>
+          <div class="p-banner__content">{{ t(blockMessageKey(stageBlockReason)) }}</div>
+        </div>
+
+        <template v-if="sortedProblems.length > 0 && !entryLocked">
           <p v-if="!isLadderType" class="ce-hint">{{ t('comps.delete_ascent_hint') }}</p>
           <p v-else class="ce-hint">{{ t('comps.delete_ascent_hint_swipe') }}</p>
           <p v-if="comp.tyyppi == 'sport'" class="ce-hint">{{ t('comps.sport_points_hint') }}</p>
         </template>
         <f7-list class="ce-rows">
-          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]">
-            <f7-swipeout-actions right>
+          <f7-list-item :swipeout="!entryLocked" v-for="prob in sortedProblems" :key="prob.id" class="ce-row" :class="[ladderRowClass, { 'ce-row--ticked': isTicked(prob.id) }]" :data-problem-id="prob.id">
+            <f7-swipeout-actions v-if="!entryLocked" right>
               <f7-swipeout-button color="red" close @click="() => onDeleted(prob.id)" :confirm-text="t('problem.tick_delete_are_you_sure')">{{ t('comps.delete_ascent') }}</f7-swipeout-button>
             </f7-swipeout-actions>
             <template #media>
@@ -85,19 +92,19 @@
             </template>
             <template #title>
               <div v-if="comp.tyyppi == 'variable_points'" class="ce-entry">
-                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
+                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" :disabled="entryLocked" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
               <div v-else-if="comp.tyyppi == 'predefined_plus_flashcomp'" class="ce-entry ce-entry--points">
                 <div class="ce-points" :title="t('results.points')">
                   {{ getPointsPerProblem(prob.pivot.num) }}
                 </div>
-                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
+                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" :disabled="entryLocked" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
               <div v-else-if="comp.tyyppi=='checkpoint_points'" class="ce-entry">
                 <checkpoint-ladder
                   :problem="prob"
                   :state="ladders.stateFor(prob)"
-                  :disabled="!compOngoing || !!ladders.lockedReason.value"
+                  :disabled="entryLocked || !!ladders.lockedReason.value"
                   :locked-reason="ladders.lockedReason.value"
                   :saving="ladders.isSaving(prob.id)"
                   :error="ladders.errors.value[prob.id] ?? null"
@@ -116,17 +123,17 @@
                 <div class="ce-points" :title="t('results.points')">
                   {{ prob.pivot.max_points }}
                 </div>
-                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
+                <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" :disabled="entryLocked" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
               <div v-else-if="comp.tyyppi=='sport'" class="ce-entry">
-                <input :value="sportPointsDisplay(prob.id)" @change="(e) => onChangeSportPoints(prob.id, e)" class="p-input ce-input" :placeholder="t('comps.enter_points')" type="text" />
+                <input :value="sportPointsDisplay(prob.id)" @change="(e) => onChangeSportPoints(prob.id, e)" class="p-input ce-input" :placeholder="t('comps.enter_points')" type="text" :disabled="entryLocked" />
               </div>
               <div v-else-if="isZoneLadderType" class="ce-entry">
                 <checkpoint-ladder
                   :problem="prob"
                   :state="ladders.stateFor(prob)"
                   :options="zoneLadderOptions"
-                  :disabled="!compOngoing || !!ladders.lockedReason.value"
+                  :disabled="entryLocked || !!ladders.lockedReason.value"
                   :locked-reason="ladders.lockedReason.value"
                   :saving="ladders.isSaving(prob.id)"
                   :error="ladders.errors.value[prob.id] ?? null"
@@ -148,14 +155,14 @@
             <template #after>
               <p-button
                 v-if="!isLadderType"
-                :disabled="busy[prob.id]"
+                :disabled="busy[prob.id] || entryLocked"
                 @click="() => onSave(prob.id)"
                 class="p-btn--primary ce-save"
               >{{ busy[prob.id] ? t('global.saving') : t('global.save') }}</p-button>
               <span v-if="isTicked(prob.id)" class="ce-check"><i class="material-icons" aria-hidden="true">check_circle</i><span class="sr-only">{{ t('comps.ticked') }}</span></span>
               <span v-else class="ce-check">&nbsp;</span>
               <button
-                v-if="!isLadderType && isTicked(prob.id)"
+                v-if="!isLadderType && isTicked(prob.id) && !entryLocked"
                 type="button"
                 data-test="delete-ascent"
                 class="ce-trash"
@@ -175,18 +182,20 @@
 
       <f7-tab id="ce-tab-results" class="ce-tab-results">
         <f7-block v-if="compResults != null">
-          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" />
+          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" :envelope="compResults" :compid="comp.id" />
         </f7-block>
       </f7-tab>
 
       <f7-tab id="ce-tab-routes" class="ce-tab-routes">
         <f7-block>
+          <stage-chips v-if="stages.length" :stages="stages" :model-value="stageId" @update:model-value="selectStage" />
           <points-per-route
             v-if="comp.tyyppi == 'variable_points'"
             :last-update="lastUpdate"
             :points-per-route="comp.points_per_route"
             :topped-ids="toppedIds"
             :tries-by-id="tries"
+            :problem-ids="stageProblemIds"
           />
           <ul v-else class="ce-route-list" data-test="route-details-list">
             <li v-for="prob in sortedProblems" :key="prob.id" class="ce-route-row">
@@ -221,7 +230,7 @@
 </template>
 <script setup>
 import { useI18n } from 'vue-i18n'
-import { useQuery, useMutation } from '@tanstack/vue-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import { mutations } from '@js/mutations.js'
 import { useClimberStore } from '@js/stores/climber.store.js'
@@ -239,6 +248,9 @@ import { webendpoint } from '@js/api.js'
 import CheckpointLadder from './CheckpointLadder.vue'
 import { useCheckpointLadders } from '@js/useCheckpointLadders.js'
 import { TRIES_AND_BONUS_TYPES } from '@helpers/checkpoints.js'
+import StageChips from './StageChips.vue'
+import { useCompStage } from '@js/useCompStage.js'
+import { blockMessageKey, entryCategoryId, routeStatTotals, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
 
 import {  toaster } from '@helpers/notifications.js'
 import { compTickTries, parseSportPoints } from '@helpers/compTries.js'
@@ -278,6 +290,21 @@ const { mutateAsync: deleteCheckpointMutate } = useMutation(mutations.deleteChec
 const { mutateAsync: getPointsPerRouteMutate } = useMutation(mutations.getPointsPerRoute())
 const { mutateAsync: saveTickMutate } = useMutation(mutations.saveTick())
 const { mutateAsync: deleteTickByProblemMutate } = useMutation(mutations.deleteTickByProblem())
+// A write the server refused for a stage reason (the stage closed, or the
+// climber is not in it) is said plainly and never retried; the competition
+// is read again so its stages, and with them the stage banner and the locked
+// rows, show what the server now has. handledAsStageRefusal(err) handles
+// one and returns true; any other error is left to the caller as before.
+const queryClient = useQueryClient()
+const onStageRefusal = (refusal) => {
+  toaster(t(refusalMessageKey(refusal)))
+  queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+}
+const handledAsStageRefusal = (err) => {
+  const refusal = stageRefusal(err)
+  if (refusal) onStageRefusal(refusal)
+  return refusal != null
+}
 const pointRules = computed(() => {
   const comp = props.comp
   if (comp.pointsharingobj == null) {
@@ -338,6 +365,20 @@ const climber = computed(() => climberStore.climber)
 // pulled out here so the route-stats percentages can use it too.
 const compClimber = computed(() => props.comp.paidregistrations?.find(x => x.id == climber.value?.id) ?? null)
 
+// The stage this screen shows (useCompStage.js). Without two or more stages:
+// stages empty, stageId null, block null, problemsOf returns its input, and
+// every value below is computed as it was before stages.
+const { stages, stageId, select: chooseStage, block: stageBlockReason, problemsOf } = useCompStage(() => props.comp)
+// A tapped stage chip also reads the competition again, so the stage's
+// status and the climber's entries are the server's, not the page's.
+const selectStage = (id) => {
+  chooseStage(id)
+  queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+}
+// The climber's category in the chosen stage (a finalist may be in another);
+// today's registration category without stages.
+const entryCategory = computed(() => entryCategoryId(props.comp, stageId.value, climber.value?.id, compClimber.value?.pivot?.serieid))
+
 const routeStatsQuery = useQuery({
   ...queries.compRouteStats(() => props.comp.id),
 })
@@ -351,11 +392,11 @@ const routeStatsByProblemId = computed(() => {
   if (routeStats.value == null) {
     return {}
   }
-  const totalParticipants = routeStats.value.total_participants ?? 0
-  const categoryId = compClimber.value?.pivot?.serieid
-  const categoryParticipants = categoryId != null ? (routeStats.value.participants_by_category?.[categoryId] ?? 0) : null
+  const categoryId = entryCategory.value
   const byProblemId = {}
   for (const [problemId, stats] of Object.entries(routeStats.value.problems ?? {})) {
+    // A staged competition counts each route against its own stage's entrants.
+    const { total: totalParticipants, category: categoryParticipants } = routeStatTotals(routeStats.value, stats, categoryId)
     const totalAscents = stats.total_ascents ?? 0
     const categoryAscents = categoryId != null ? (stats.ascents_by_category?.[categoryId] ?? 0) : null
     byProblemId[problemId] = {
@@ -436,6 +477,9 @@ const compOngoing = computed(() => {
   // Missing timespan_start/timespan_end means no limit on that side.
   return isCompRunning(props.comp, nowUTC.value)
 })
+// Every entry control follows this one flag: outside the tick window, or in
+// a stage that is closed or the climber is not in. Rows and ticks stay shown.
+const entryLocked = computed(() => !compOngoing.value || stageBlockReason.value != null)
 
 // First, set the tries from the comp object.
 const toIntOrNull = (v) => (v == null ? null : parseInt(v))
@@ -460,6 +504,7 @@ Object.keys(savedScores).forEach((pid) => {
 })
 
 const onDeleted = (id) => {
+  if (entryLocked.value) return
   const payload = {
     problemid: id,
     point_entry_key: climber.value.point_entry_key,
@@ -475,7 +520,7 @@ const onDeleted = (id) => {
     })
     // Said out loud: a delete that failed used to leave the row exactly as
     // it was, with nothing to tell it from one that had not been tried.
-    .catch(() => toaster(t('comps.delete_failed')))
+    .catch((err) => handledAsStageRefusal(err) || toaster(t('comps.delete_failed')))
 }
 // Trash button on a ticked row: same delete as the swipe action, behind a confirm.
 const confirmDelete = (id) => {
@@ -547,6 +592,7 @@ const ladders = useCheckpointLadders({
   saveCheckpoint: (payload) => saveCheckpointMutate(payload),
   deleteCheckpoint: (payload) => deleteCheckpointMutate(payload),
   bonusAffectsTop: isTriesAndBonusType.value,
+  onStageRefusal,
   legacyZoneTries: props.comp.tyyppi == 'ifsc_2024_bouldering'
     ? (tick) => ({ 1: tick.attempts_low_zone, 2: tick.attempts_high_zone })
     : undefined,
@@ -555,6 +601,7 @@ const ladders = useCheckpointLadders({
 // sport: only the top (1000) is a tick. A lower height is partial credit,
 // saved as the route's score so it never counts as an ascent.
 const onSave = (id) => {
+  if (entryLocked.value) return
   const points = parseSportPoints(tries.value[id]?.sport_points)
   if (props.comp.tyyppi != 'sport' || points === 1000) return doTick(id)
   return saveSportScore(id, points)
@@ -574,7 +621,7 @@ const saveSportScore = (id, score) => {
   return untop
     .then(() => saveCheckpointMutate({ compid: props.comp.id, problemid: id, score }))
     .then(() => toaster(t('comps.score_saved')))
-    .catch(() => toaster(t('ladder.not_saved')))
+    .catch((err) => handledAsStageRefusal(err) || toaster(t('ladder.not_saved')))
     .finally(() => { busy.value = { ...busy.value, [id]: false } })
 }
 
@@ -584,7 +631,7 @@ const doTick = (id) => {
   saveTickFor(id)
     // Same message a failed sport score already gets. Without it a tick that
     // did not save looked the same as one never tried.
-    .catch(() => toaster(t('ladder.not_saved')))
+    .catch((err) => handledAsStageRefusal(err) || toaster(t('ladder.not_saved')))
     .finally(() => { busy.value = { ...busy.value, [id]: false } })
 }
 // triesBonus, when given, replaces the tries_bonus derived from the row.
@@ -636,6 +683,8 @@ const tickCount = computed(() => {
   if (comp == null) {
     return 0
   }
+  // With stages: the chosen stage's ticked routes only.
+  if (stages.value.length) return sortedProblems.value.filter((p) => isTicked(p.id)).length
   return Object.keys(comp.userticks).length
 })
 const sortedProblems = computed(() => {
@@ -644,7 +693,7 @@ const sortedProblems = computed(() => {
   // reordered store.state.competition.problems in place, from inside a
   // computed getter — a child mutating shared state as a side effect of
   // being read.
-  const probs = [...(props.comp.problems ?? [])].sort((a, b) => {
+  const probs = [...problemsOf(props.comp.problems ?? [])].sort((a, b) => {
     const anum = parseInt(a.pivot.num)
     const bnum = parseInt(b.pivot.num)
     if (anum - bnum == 0) {
@@ -659,12 +708,14 @@ const sortedProblems = computed(() => {
       if (x.pivot == null) {
         return true
       }
-      return x.pivot.bind_to_category == compClimber.value?.pivot.serieid
+      return x.pivot.bind_to_category == entryCategory.value
     })
 
   }
   return probs
 })
+// Points per route lists the chosen stage's routes; all of them without stages.
+const stageProblemIds = computed(() => (stages.value.length ? sortedProblems.value.map((p) => p.id) : null))
 </script>
 
 <style>

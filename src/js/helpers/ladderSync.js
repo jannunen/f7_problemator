@@ -85,6 +85,16 @@ export function createLadderSync({
       const r = routes.get(pid)
       return !!r && r.target != null
     },
+    /** Forget what is queued for `pid` without sending it (the server refused the
+     * state it was built on). A write already in flight is not touched. */
+    drop(pid) {
+      const r = routes.get(pid)
+      if (!r) return
+      if (r.timer != null) timers.clearTimeout(r.timer)
+      r.timer = null
+      r.target = null
+      r.replace = false
+    },
     /** Send everything still queued now (e.g. the page goes away: taps must not be lost). */
     flushAll() {
       return Promise.all([...routes.keys()].map((pid) => send(pid)))

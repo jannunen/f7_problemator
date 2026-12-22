@@ -1,8 +1,9 @@
 <template>
 <f7-block v-if="comp != null" class="flex flex-col align-center items-center justify-center p-2">
   {{ t('comps.comp_type') }} : {{ comp.tyyppi }}
-  <BoulderJudging v-if="isBoulderingComp" :comp="comp"  /> 
-  <SportJudging v-if="isSportComp" :comp="comp" /> 
+  <StageChips v-if="stages.length" :stages="stages" :model-value="stageId" @update:model-value="selectStage" />
+  <BoulderJudging v-if="isBoulderingComp" :comp="comp" :stages="stages" :stage-id="stageId" :stage-closed="stageClosed" />
+  <SportJudging v-if="isSportComp" :comp="comp" :stages="stages" :stage-id="stageId" :stage-closed="stageClosed" />
 </f7-block>
 </template>
 <style >
@@ -15,10 +16,13 @@
 </style>
 <script setup>
 import { computed,onMounted,ref } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import BoulderJudging from './BoulderJudging.vue'
 import SportJudging from './SportJudging.vue'
+import StageChips from '../comps/StageChips.vue'
+import { useCompStage } from '@js/useCompStage.js'
+import { refetchWhileStaged } from '@helpers/compStages.js'
 import { useI18n } from 'vue-i18n'
 import { isBoulderingCompType, isSportCompType } from '../../js/helpers/compKind.js'
 const { t } = useI18n()
@@ -31,7 +35,9 @@ const props = defineProps({
 // old watch(isAuthenticated, ...) here never fired for a climber who was
 // already signed in, so `comp` never loaded for them. The query model fixes
 // both at once.
-const { data: comp } = useQuery(queries.competition(() => props.compid))
+// A competition with stages is polled (its stages close and its next stage's
+// entrants arrive while the sheet is open); any other is not, as before.
+const { data: comp } = useQuery({ ...queries.competition(() => props.compid), refetchInterval: refetchWhileStaged })
 
 const showCollapse = ref(false)
 const routeIds = ref()
@@ -41,11 +47,21 @@ const ascents = ref([])
 const hits = ref([])
 const selected = ref(null)
 const search = ref("")
-const urlSearchParams = new URLSearchParams(window.location.search);
 
 
 const isBoulderingComp = computed(() => isBoulderingCompType(comp.value?.tyyppi))
 const isSportComp = computed(() => isSportCompType(comp.value?.tyyppi))
+
+// One stage at a time: empty stages (not staged, one stage, older backend)
+// leaves both judging sheets exactly as they were.
+const { stages, stageId, select, judgeBlock } = useCompStage(() => comp.value)
+const stageClosed = computed(() => judgeBlock.value === 'locked')
+// A tapped stage chip also reads the competition again (status, entrants).
+const queryClient = useQueryClient()
+const selectStage = (id) => {
+  select(id)
+  queryClient.invalidateQueries({ queryKey: queries.competition(props.compid).queryKey.value })
+}
 
 const count = ref(0)
 </script>
