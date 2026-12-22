@@ -1037,6 +1037,9 @@
     "contender_not_in_stage": "This contender is not in this stage.",
     "refused_locked": "Not saved: this stage is closed.",
     "refused_not_in_stage": "Not saved: you are not in this stage.",
+    "refused_locked_foreign": "Not saved: {stage} is closed.",
+    "refused_not_in_stage_foreign": "Not saved: you are not in {stage}.",
+    "contender_not_in_stage_foreign": "This contender is not in {stage}.",
     "no_results": "No results yet.",
     "position": "Pos",
     "load_failed": "Could not load the results of this stage."

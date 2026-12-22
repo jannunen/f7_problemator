@@ -569,7 +569,7 @@ describe('useCheckpointLadders', () => {
       ladders.isSaving(7)
       await vi.advanceTimersByTimeAsync(1000)
       expect(onStageRefusal).toHaveBeenCalledTimes(1)
-      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'stage_locked', stageId: 31, problemId: 7 })
+      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'stage_locked', stageId: 31, stageName: 'Final', problemId: 7 })
     })
 
     it('test_not_in_stage_uses_its_own_text', async () => {
@@ -579,7 +579,19 @@ describe('useCheckpointLadders', () => {
       await vi.advanceTimersByTimeAsync(300)
       expect(ladders.errors.value[7]).toBe('stages.refused_not_in_stage')
       expect(ladders.lockedReason.value).toBeNull()
-      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'not_in_stage', stageId: 31, problemId: 7 })
+      expect(onStageRefusal).toHaveBeenCalledWith({ reason: 'not_in_stage', stageId: 31, stageName: 'Final', problemId: 7 })
+    })
+
+    it('test_a_refusal_naming_a_stage_of_ANOTHER_competition_sharing_the_route_names_it_instead_of_saying_this_stage', async () => {
+      // The route is on this comp's stage 32 ("Final" here is stage 31 of a
+      // DIFFERENT competition sharing the route) — the refusal's stage_id (31)
+      // is none of this comp's own stages, so the message must name it rather
+      // than say "this stage", which the climber would read as their own.
+      const { ladders, competition } = setup({ fail: (name) => name === 'saveCheckpoint' && LOCKED })
+      competition.stages = [{ id: 32, name: 'Final', sort: 1 }]
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(ladders.errors.value[7]).toBe('stages.refused_locked_foreign')
     })
 
     it('test_a_refused_top_tick_keeps_the_zones_and_offers_no_retry', async () => {

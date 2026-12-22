@@ -250,7 +250,7 @@ import { useCheckpointLadders } from '@js/useCheckpointLadders.js'
 import { TRIES_AND_BONUS_TYPES } from '@helpers/checkpoints.js'
 import StageChips from './StageChips.vue'
 import { useCompStage } from '@js/useCompStage.js'
-import { blockMessageKey, entryCategoryId, routeStatTotals, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
+import { blockMessageKey, entryCategoryId, routeStatTotals, stageRefusal, refusalMessageKey, refusalMessageParams } from '@helpers/compStages.js'
 
 import {  toaster } from '@helpers/notifications.js'
 import { compTickTries, parseSportPoints } from '@helpers/compTries.js'
@@ -297,7 +297,7 @@ const { mutateAsync: deleteTickByProblemMutate } = useMutation(mutations.deleteT
 // one and returns true; any other error is left to the caller as before.
 const queryClient = useQueryClient()
 const onStageRefusal = (refusal) => {
-  toaster(t(refusalMessageKey(refusal)))
+  toaster(t(refusalMessageKey(refusal, { stages: props.comp.stages }), refusalMessageParams(refusal)))
   queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
 }
 const handledAsStageRefusal = (err) => {

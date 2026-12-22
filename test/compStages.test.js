@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import {
   compStageList, defaultStageId, problemStageId, problemsOfStage, isInStage, stageBlock,
-  judgeStageBlock, blockMessageKey, stageRefusal, refusalMessageKey, stageEntrants,
+  judgeStageBlock, blockMessageKey, stageRefusal, refusalMessageKey, refusalMessageParams,
+  isForeignStageRefusal, stageEntrants,
   entryCategoryId, routeStatTotals, stagePollInterval, judgingResponseStillApplies,
 } from '../src/js/helpers/compStages.js'
 
@@ -69,10 +70,10 @@ describe('compStages', () => {
 
   it('test_stageRefusal_reads_only_422_with_a_stage_code', () => {
     const e = (status, data) => ({ response: { status, data } })
-    expect(stageRefusal(e(422, { error: 'stage_locked', stage_id: 31, problemid: 5 })))
-      .toEqual({ reason: 'stage_locked', stageId: 31, problemId: 5 })
+    expect(stageRefusal(e(422, { error: 'stage_locked', stage_id: 31, stage_name: 'Final', problemid: 5 })))
+      .toEqual({ reason: 'stage_locked', stageId: 31, stageName: 'Final', problemId: 5 })
     expect(stageRefusal(e(422, { error: 'not_in_stage' })))
-      .toEqual({ reason: 'not_in_stage', stageId: null, problemId: null })
+      .toEqual({ reason: 'not_in_stage', stageId: null, stageName: null, problemId: null })
     expect(stageRefusal(e(422, { message: 'x' }))).toBeNull()
     expect(stageRefusal(e(400, { error: 'stage_locked' }))).toBeNull()
     expect(stageRefusal(new Error('Network Error'))).toBeNull()
@@ -83,6 +84,41 @@ describe('compStages', () => {
     expect(refusalMessageKey({ reason: 'stage_locked' })).toBe('stages.refused_locked')
     expect(refusalMessageKey({ reason: 'not_in_stage' })).toBe('stages.refused_not_in_stage')
     expect(refusalMessageKey({ reason: 'not_in_stage' }, { judge: true })).toBe('stages.contender_not_in_stage')
+  })
+
+  it('test_isForeignStageRefusal_is_true_only_when_the_stage_id_is_none_of_this_screens_own', () => {
+    expect(isForeignStageRefusal({ stageId: 31 }, [Q, F])).toBe(false)
+    expect(isForeignStageRefusal({ stageId: '31' }, [Q, F])).toBe(false) // string/number
+    expect(isForeignStageRefusal({ stageId: 99 }, [Q, F])).toBe(true) // a stage of another competition sharing the route
+    expect(isForeignStageRefusal({ stageId: null }, [Q, F])).toBe(false) // nothing to compare: not called foreign
+    expect(isForeignStageRefusal({ stageId: 99 }, [])).toBe(true)
+    expect(isForeignStageRefusal({ stageId: 99 }, null)).toBe(true)
+  })
+
+  it('test_refusalMessageKey_names_the_stage_when_the_refusal_is_foreign_and_the_server_named_it', () => {
+    // A route shared with another competition: the write was refused by THAT
+    // competition's stage gate, not this screen's own (none of `stages`
+    // matches). The generic "this stage is closed" would read as if it were
+    // about the stage the climber/judge is currently looking at.
+    const foreign = { reason: 'stage_locked', stageId: 99, stageName: 'Final' }
+    expect(refusalMessageKey(foreign, { stages: [Q, F] })).toBe('stages.refused_locked_foreign')
+    expect(refusalMessageKey({ ...foreign, reason: 'not_in_stage' }, { stages: [Q, F] }))
+      .toBe('stages.refused_not_in_stage_foreign')
+    expect(refusalMessageKey({ ...foreign, reason: 'not_in_stage' }, { judge: true, stages: [Q, F] }))
+      .toBe('stages.contender_not_in_stage_foreign')
+    // A refusal from one of this screen's own stages is never "foreign", even with a name.
+    expect(refusalMessageKey({ ...foreign, stageId: 31 }, { stages: [Q, F] })).toBe('stages.refused_locked')
+    // The server named no stage: nothing to prefix with, so the generic text.
+    expect(refusalMessageKey({ reason: 'stage_locked', stageId: 99, stageName: null }, { stages: [Q, F] }))
+      .toBe('stages.refused_locked')
+    // No stages list given (a caller that never passes one): unaffected, as before.
+    expect(refusalMessageKey(foreign)).toBe('stages.refused_locked')
+  })
+
+  it('test_refusalMessageParams_carries_the_stage_name_for_interpolation', () => {
+    expect(refusalMessageParams({ stageName: 'Final' })).toEqual({ stage: 'Final' })
+    expect(refusalMessageParams({ stageName: null })).toEqual({ stage: '' })
+    expect(refusalMessageParams(null)).toEqual({ stage: '' })
   })
 
   it('test_stageEntrants_filters_by_stage_entries_and_returns_everyone_when_unknown', () => {
@@ -162,6 +198,9 @@ describe('compStages', () => {
       contender_not_in_stage: 'This contender is not in this stage.',
       refused_locked: 'Not saved: this stage is closed.',
       refused_not_in_stage: 'Not saved: you are not in this stage.',
+      refused_locked_foreign: 'Not saved: {stage} is closed.',
+      refused_not_in_stage_foreign: 'Not saved: you are not in {stage}.',
+      contender_not_in_stage_foreign: 'This contender is not in {stage}.',
       no_results: 'No results yet.', position: 'Pos',
       load_failed: 'Could not load the results of this stage.',
     }

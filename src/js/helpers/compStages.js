@@ -74,12 +74,36 @@ export function stageRefusal(error) {
   const data = error.response.data
   const code = data?.error
   if (code !== 'stage_locked' && code !== 'not_in_stage') return null
-  return { reason: code, stageId: data.stage_id ?? null, problemId: data.problemid ?? null }
+  return { reason: code, stageId: data.stage_id ?? null, stageName: data.stage_name ?? null, problemId: data.problemid ?? null }
 }
 
-export function refusalMessageKey(refusal, { judge = false } = {}) {
-  if (refusal?.reason === 'stage_locked') return 'stages.refused_locked'
-  return judge ? 'stages.contender_not_in_stage' : 'stages.refused_not_in_stage'
+// True when a stage refusal names a stage that is none of this screen's own
+// `stages` (a route shared with another competition, refused by ITS stage
+// gate): the generic "this stage is closed" would then read as if it were
+// about the stage the climber/judge is actually looking at. A refusal that
+// names no stage at all is never called foreign — there is nothing to compare.
+export function isForeignStageRefusal(refusal, stages) {
+  if (refusal?.stageId == null) return false
+  const list = Array.isArray(stages) ? stages : []
+  return !list.some((s) => s && same(s.id, refusal.stageId))
+}
+
+// `stages`: this screen's own stage list (comp.stages / props.stages), used
+// only to detect a foreign refusal (above); passing none keeps today's text.
+export function refusalMessageKey(refusal, { judge = false, stages } = {}) {
+  // A caller that passes no `stages` at all opts out of the foreign check
+  // (today's plain text); one that passes an array, even empty, means it
+  // and wants an unmatched stage id named.
+  const foreign = Array.isArray(stages) && isForeignStageRefusal(refusal, stages) && !!refusal?.stageName
+  if (refusal?.reason === 'stage_locked') return foreign ? 'stages.refused_locked_foreign' : 'stages.refused_locked'
+  const key = judge ? 'stages.contender_not_in_stage' : 'stages.refused_not_in_stage'
+  return foreign ? `${key}_foreign` : key
+}
+
+// Interpolation params for the `_foreign` message keys above; harmless to
+// pass alongside the plain keys too (vue-i18n ignores unused params).
+export function refusalMessageParams(refusal) {
+  return { stage: refusal?.stageName ?? '' }
 }
 
 export function stageEntrants(comp, stageId, contenders) {

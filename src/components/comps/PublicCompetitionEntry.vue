@@ -221,7 +221,7 @@ import ShowResults from './ShowResults.vue'
 import { webendpoint } from '@js/api.js'
 import StageChips from './StageChips.vue'
 import { useCompStage } from '@js/useCompStage.js'
-import { blockMessageKey, entryCategoryId, stageRefusal, refusalMessageKey } from '@helpers/compStages.js'
+import { blockMessageKey, entryCategoryId, stageRefusal, refusalMessageKey, refusalMessageParams } from '@helpers/compStages.js'
 
 import {  toaster } from '@helpers/notifications.js'
 import { compTickTries, parseSportPoints } from '@helpers/compTries.js'
@@ -253,7 +253,7 @@ const { mutateAsync: deleteTickByProblemMutate } = useMutation(mutations.publicD
 // one and returns true; any other error is left to the caller as before.
 const queryClient = useQueryClient()
 const onStageRefusal = (refusal) => {
-  toaster(t(refusalMessageKey(refusal)))
+  toaster(t(refusalMessageKey(refusal, { stages: props.comp.stages }), refusalMessageParams(refusal)))
   queryClient.invalidateQueries({ queryKey: queries.publicCompetition(props.comp.id).queryKey.value })
 }
 const handledAsStageRefusal = (err) => {
