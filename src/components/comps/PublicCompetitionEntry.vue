@@ -224,7 +224,7 @@ import { useCompStage } from '@js/useCompStage.js'
 import { blockMessageKey, entryCategoryId, stageRefusal, refusalMessageKey, refusalMessageParams } from '@helpers/compStages.js'
 
 import {  toaster } from '@helpers/notifications.js'
-import { compTickTries, parseSportPoints } from '@helpers/compTries.js'
+import { compTickTries, parseSportPoints, saveLoweredSportScore } from '@helpers/compTries.js'
 import { toLocalTime } from '@helpers/component.helpers'
 import { isCompRunning, msUntilEnd, windowLabel } from '@helpers/compWindow'
 import { handleValidationErrors } from '@helpers'
@@ -552,12 +552,23 @@ const saveSportScore = (id, score) => {
   }
   busy.value = { ...busy.value, [id]: true }
   // A route already topped is being lowered: the top tick would outrank the
-  // new score, so it goes first.
-  const untop = isTicked(id)
-    ? deleteTickByProblemMutate(withKey({ problemid: id, compid: props.comp.id }))
-    : Promise.resolve()
-  return untop
-    .then(() => saveCheckpointMutate(withKey({ compid: props.comp.id, problemid: id, score })))
+  // new score, so it goes first (saveLoweredSportScore undoes the delete if
+  // the save that follows it fails, rather than leaving neither saved).
+  const priorTick = isTicked(id) ? props.comp.userticks[id] : null
+  return saveLoweredSportScore({
+    hasTick: priorTick != null,
+    deleteTick: () => deleteTickByProblemMutate(withKey({ problemid: id, compid: props.comp.id })),
+    saveScore: () => saveCheckpointMutate(withKey({ compid: props.comp.id, problemid: id, score })),
+    restoreTick: () => saveTickMutate(withKey({
+      ticktype: 'tick',
+      ...compTickTries(priorTick),
+      created: new Date(),
+      problemid: id,
+      sport_points: priorTick.sport_points,
+      grade_opinion: null,
+      compid: props.comp.id,
+    })),
+  })
     .then(() => toaster(t('comps.score_saved')))
     .catch((err) => handledAsStageRefusal(err) || toaster(t('ladder.not_saved')))
     .finally(() => { busy.value = { ...busy.value, [id]: false } })

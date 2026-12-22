@@ -46,3 +46,27 @@ export const parseSportPoints = (raw) => {
   if (typeof p === 'string' && p !== '' && Number.isFinite(Number(p))) p = Number(p)
   return p
 }
+
+/**
+ * Lowers an already-topped sport route's score: a score can never outrank a
+ * tick, so the top must be deleted first, then the new score saved. If the
+ * delete succeeds but the save then fails, the delete is undone by resending
+ * the exact tick the server had — the climber must never end up with
+ * neither the old top nor the new score. Either way the caller sees the
+ * original failure; a failed restore is swallowed rather than masking it.
+ *
+ *   hasTick      there is a top to remove before saving the score
+ *   deleteTick() -> Promise   removes it
+ *   saveScore() -> Promise    saves the new (lower) score
+ *   restoreTick() -> Promise  resends the exact tick deleteTick() removed
+ */
+export const saveLoweredSportScore = ({ hasTick, deleteTick, saveScore, restoreTick }) => {
+  let deleted = false
+  const untop = hasTick ? deleteTick().then(() => { deleted = true }) : Promise.resolve()
+  return untop
+    .then(() => saveScore())
+    .catch((err) => {
+      if (!deleted) throw err
+      return Promise.resolve().then(() => restoreTick()).catch(() => {}).then(() => { throw err })
+    })
+}
