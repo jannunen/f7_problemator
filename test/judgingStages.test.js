@@ -217,6 +217,32 @@ describe('judging: one stage at a time', () => {
     expect(ret.unknown).toEqual(['9'])
   })
 
+  it('test_judgeAddPayload_expands_a_hyphenated_range', () => {
+    const comp = staged({
+      problems: [virtualRoute(301, 3, 32), virtualRoute(304, 4, 32), virtualRoute(305, 5, 32), virtualRoute(306, 6, 32), virtualRoute(308, 8, 32)],
+    })
+    const args = { comp, stages: [Q, F], stageId: 32, contender: 501, triesTop: 1, triesBonus: 1 }
+    // 3-8 expands to 3,4,5,6,7,8; 7 has no route in this stage and is reported once.
+    const ret = judgeAddPayload({ ...args, numbersText: '3-8' })
+    expect(ret.payload.routeid).toEqual([301, 304, 305, 306, 308])
+    expect(ret.unknown).toEqual(['7'])
+  })
+
+  it('test_judgeAddPayload_range_can_be_reversed_and_mixed_with_plain_numbers', () => {
+    const comp = staged({ problems: [virtualRoute(301, 3, 32), virtualRoute(304, 4, 32), virtualRoute(305, 5, 32)] })
+    const args = { comp, stages: [Q, F], stageId: 32, contender: 501, triesTop: 1, triesBonus: 1 }
+    expect(judgeAddPayload({ ...args, numbersText: '5-3' }).payload.routeid).toEqual([301, 304, 305])
+    // A plain number and an overlapping range: no duplicate route id.
+    expect(judgeAddPayload({ ...args, numbersText: '3, 4-5' }).payload.routeid).toEqual([301, 304, 305])
+  })
+
+  it('test_judgeAddPayload_rejects_an_unreasonably_wide_range', () => {
+    const comp = staged()
+    const ret = judgeAddPayload({ comp, stages: [Q, F], stageId: 32, contender: 501, numbersText: '1-999999', triesTop: 1, triesBonus: 1 })
+    expect(ret.payload.routeid).toEqual([])
+    expect(ret.unknown).toEqual(['1-999999'])
+  })
+
   it('test_ascentsOfStage_keeps_the_chosen_stage_s_rows_and_null_is_the_first_stage', () => {
     // Rows as competitionAscents answers them: t.*, tickid, pic.* (num, stage_id), tag.
     const rows = [

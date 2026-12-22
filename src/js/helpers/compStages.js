@@ -111,21 +111,41 @@ export function routeStatTotals(routeStats, problemStats, categoryId) {
   return { total, category }
 }
 
-// A judge's typed route numbers ("1, 2" or "1 2") resolved inside the chosen
-// stage, as the request body of the gated add_ascent route (routeid as an
-// array is taken there as problem ids). Null without stages: the caller then
-// keeps today's path. unknown: the numbers that are no route of this stage.
+// A span wider than this is left intact as one token (reported unknown as
+// typed) rather than iterated: a typo like "1-999999" must not be expanded.
+const MAX_RANGE_SPAN = 200
+
+// A token typed between separators: a plain number as-is, or "a-b" (either
+// order) expanded to every number from a to b inclusive.
+function expandNumberToken(token) {
+  const m = /^(\d+)-(\d+)$/.exec(token)
+  if (!m) return [token]
+  const lo = Math.min(Number(m[1]), Number(m[2]))
+  const hi = Math.max(Number(m[1]), Number(m[2]))
+  if (hi - lo > MAX_RANGE_SPAN) return [token]
+  const nums = []
+  for (let n = lo; n <= hi; n++) nums.push(String(n))
+  return nums
+}
+
+// A judge's typed route numbers ("1, 2", "1 2", or a hyphenated range like
+// "3-8") resolved inside the chosen stage, as the request body of the gated
+// add_ascent route (routeid as an array is taken there as problem ids). Null
+// without stages: the caller then keeps today's path. unknown: the numbers
+// that are no route of this stage.
 export function judgeAddPayload({ comp, stages, stageId, contender, numbersText, triesTop, triesBonus }) {
   if (!Array.isArray(stages) || !stages.length) return null
   const routes = problemsOfStage(comp?.problems ?? [], stages, stageId)
   const routeid = []
   const unknown = []
-  for (const num of String(numbersText ?? '').split(/[\s,]+/).filter((n) => n !== '')) {
-    const hit = routes.find((p) => String(p?.pivot?.num) === num)
-    if (!hit) {
-      if (!unknown.includes(num)) unknown.push(num)
-    } else if (!routeid.includes(hit.id)) {
-      routeid.push(hit.id)
+  for (const token of String(numbersText ?? '').split(/[\s,]+/).filter((n) => n !== '')) {
+    for (const num of expandNumberToken(token)) {
+      const hit = routes.find((p) => String(p?.pivot?.num) === num)
+      if (!hit) {
+        if (!unknown.includes(num)) unknown.push(num)
+      } else if (!routeid.includes(hit.id)) {
+        routeid.push(hit.id)
+      }
     }
   }
   return {
