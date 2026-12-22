@@ -642,6 +642,24 @@ describe('useCheckpointLadders', () => {
       expect(onStageRefusal).toHaveBeenCalledTimes(1)
     })
 
+    it('test_a_write_whose_own_timer_already_fired_is_cancelled_too_not_just_the_still_queued_one', async () => {
+      const onStageRefusal = vi.fn()
+      const rejecters = []
+      const saveCheckpoint = vi.fn(() => new Promise((_, rej) => rejecters.push(rej)))
+      const { ladders } = setup({}, { onStageRefusal, saveCheckpoint })
+      ladders.act(prob, 'try')
+      await vi.advanceTimersByTimeAsync(300) // first write sent, still pending
+      ladders.act(prob, 'try') // built on the not-yet-refused state
+      // Unlike the test above, this second write's own 300ms timer also
+      // elapses (and so it is sent into the chain behind the first) before
+      // the first write's rejection is ever handled.
+      await vi.advanceTimersByTimeAsync(300)
+      rejecters[0](refused(LOCKED))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(saveCheckpoint).toHaveBeenCalledTimes(1) // the second write must never reach the server
+      expect(onStageRefusal).toHaveBeenCalledTimes(1) // so only one toast
+    })
+
     it('test_a_plain_422_is_still_retryable_as_before', async () => {
       let failing = true
       const onStageRefusal = vi.fn()

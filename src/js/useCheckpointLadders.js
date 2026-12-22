@@ -162,7 +162,7 @@ export function useCheckpointLadders({
   // state and the next tap builds on it; nothing is kept for Retry.
   // lockedReason stays as it is: the other stages' routes still take writes.
   const refuse = (pid, refusal) => {
-    sync.drop(pid)
+    sync.block(pid)
     if (retopTimers[pid]) {
       cancelRetop(pid)
       setTopBusy(pid, false)
