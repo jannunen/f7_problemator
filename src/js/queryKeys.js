@@ -5,6 +5,7 @@ import { useClimberStore } from './stores/climber.store.js'
 import { useRankingsStore } from './stores/rankings.store.js'
 import { pinia } from './stores/index.js'
 import { asCompId } from './queryKeyNames.js'
+import { canSearch, normalizeQuery } from './helpers/compSearch.js'
 
 /**
  * Every server query the app makes, in one place.
@@ -107,6 +108,18 @@ export const queries = {
     queryFn: () => api.getUpcomingCompetitions(),
     // Behind auth:api, like the gym list — same gate, same reason.
     enabled: isAuthenticated,
+  }),
+
+  /**
+   * Competitions matching a name, hidden ones included. Only runs for a
+   * query the backend will accept (3+ characters); short-lived because a
+   * competition can be hidden or opened between searches.
+   */
+  competitionSearch: (q) => ({
+    queryKey: key('competition-search', () => normalizeQuery(toValue(q))),
+    queryFn: () => api.searchCompetitions(normalizeQuery(toValue(q))),
+    enabled: computed(() => isAuthenticated.value && canSearch(toValue(q))),
+    staleTime: 30 * 1000,
   }),
 
   /** Latest climbs from the people this climber follows. */

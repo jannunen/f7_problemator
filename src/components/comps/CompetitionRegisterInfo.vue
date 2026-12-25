@@ -78,6 +78,10 @@
               <span class="cat__closedtext">{{ t('comps.category_full_text') }}</span>
             </template>
 
+            <template v-else-if="venueOnly">
+              <span class="cat__closedtext" data-test="comp-contact-venue">{{ t('comps.contact_venue') }}</span>
+            </template>
+
             <template v-else-if="isRegistrationPossible(comp, nowUTC)">
               <button class="cat__register" :disabled="isRegistering" @click="askRegister(cat)">
                 {{ isRegistering ? t('comps.registering') : t('comps.register_button') }}
@@ -116,6 +120,7 @@ import { handleValidationErrors } from '@helpers'
 import { isRegistrationPossible, toLocalTime } from '@helpers/component.helpers'
 import { hasBound, windowLabel } from '@helpers/compWindow'
 import { isCategoryFull, spotsLeft } from '@helpers/compCategory'
+import { contactVenue, isContactVenueError } from '@helpers/compSearch'
 
 const nowUTC = ref(dayjs().utc())
 const clock = setInterval(() => nowUTC.value = dayjs().utc(),1000*30)
@@ -129,6 +134,8 @@ const climberStore = useClimberStore()
 const getResultsLink = computed(() => `${webendpoint}/comps/${props.comp.id}/results`)
 
 const isRegistering = ref(false)
+// Hidden and without ad hoc entry: registration goes through the venue.
+const venueOnly = computed(() => contactVenue(props.comp))
 const blurbOpen = ref(false)
 
 /** Registered in this category, paid or not — the number a climber compares
@@ -205,7 +212,7 @@ const askRegister = (cat) => {
         .then(ret => {
             toaster(ret.message)
         })
-        .catch(err => toaster(handleValidationErrors(err)))
+        .catch(err => toaster(isContactVenueError(err) ? t('comps.contact_venue') : handleValidationErrors(err)))
         .finally(() => {
             isRegistering.value = false
 

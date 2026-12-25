@@ -5,15 +5,35 @@
       <f7-nav-title> {{ t('comps.upcoming_competitions') }} </f7-nav-title>
     </f7-navbar>
     <div class="cl" data-test="comp-list">
+      <div class="cl-search">
+        <span class="material-icons cl-search__icon" aria-hidden="true">search</span>
+        <input
+          v-model="searchText"
+          type="search"
+          class="cl-search__input"
+          :placeholder="t('comps.search_placeholder')"
+          :aria-label="t('comps.search_placeholder')"
+          autocomplete="off"
+          enterkeyhint="search"
+          data-test="comp-search"
+        />
+      </div>
+      <p v-if="shortQuery" class="cl-hint" data-test="comp-search-hint">{{ t('comps.search_min_hint') }}</p>
+
       <div v-if="isError" class="p-banner p-banner--error cl-error" role="alert" data-test="comp-list-error">
         <span class="material-icons p-banner__icon" aria-hidden="true">error_outline</span>
-        <div class="p-banner__content">{{ t('comps.load_failed') }}</div>
+        <div class="p-banner__content">{{ searching ? t('comps.search_failed') : t('comps.load_failed') }}</div>
         <button type="button" class="p-btn p-btn--ghost p-btn--sm" @click="refetch()">{{ t('global.retry') }}</button>
       </div>
 
-      <div v-else-if="isPlaceholderData" class="cl-loading" aria-busy="true" data-test="comp-list-loading">
+      <div v-else-if="searching ? searchLoading : isPlaceholderData" class="cl-loading" aria-busy="true" data-test="comp-list-loading">
         <span class="sr-only">{{ t('global.loading') }}</span>
         <div v-for="i in 3" :key="i" class="p-skeleton p-skeleton--card"></div>
+      </div>
+
+      <div v-else-if="searching && items.length === 0" class="p-card cl-empty" data-test="comp-search-empty">
+        <span class="material-icons cl-empty__icon" aria-hidden="true">search_off</span>
+        <p class="cl-empty__title">{{ t('comps.search_no_results') }}</p>
       </div>
 
       <div v-else-if="items.length === 0" class="p-card cl-empty" data-test="comp-list-empty">
@@ -32,7 +52,10 @@
             data-test="comp-list-item"
           >
             <span class="cl-item__body">
-              <span class="cl-item__name">{{ item.comp.name }}</span>
+              <span class="cl-item__name">
+                {{ item.comp.name }}
+                <span v-if="searching && isHidden(item.comp)" class="cl-chip" data-test="comp-hidden-chip">{{ t('comps.hidden') }}</span>
+              </span>
               <span class="cl-item__facts">
                 <span class="cl-fact cl-fact--strong">
                   <i class="material-icons" aria-hidden="true">event</i>{{ toLocalTime(item.comp.compdate) }}
@@ -47,7 +70,11 @@
                 <i class="material-icons" aria-hidden="true">{{ STANDINGS[item.standing].icon }}</i>{{ t(STANDINGS[item.standing].label) }}
               </span>
 
-              <span v-if="item.registration === 'open'" class="cl-reg" data-test="comp-registration">
+              <span v-if="searching && item.contactVenue" class="cl-venue" data-test="comp-contact-venue">
+                <i class="material-icons" aria-hidden="true">info</i>{{ t('comps.contact_venue') }}
+              </span>
+
+              <span v-else-if="item.registration === 'open'" class="cl-reg" data-test="comp-registration">
                 <template v-if="hasBound(item.comp.registration_end)">
                   <span>{{ t('comps.registration_ends') }} {{ toLocalTime(item.comp.registration_end) }}</span>
                   <span class="cl-reg__soon">{{ dayjs.utc(item.comp.registration_end).fromNow() }}</span>
@@ -77,6 +104,7 @@ import dayjs from 'dayjs'
 import { toLocalTime } from '../js/helpers/component.helpers'
 import { hasBound } from '../js/helpers/compWindow'
 import { compListing } from '../js/helpers/compListing'
+import { canSearch, contactVenue, isHidden, useDebouncedValue } from '../js/helpers/compSearch'
 import { useQuery } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 const { t } = useI18n()
@@ -101,7 +129,7 @@ const getLink = (comp) => {
 }
 // isPlaceholderData is what says "still finding out". The `loaded` flag
 // cannot: select runs over the placeholder too and stamps it loaded.
-const { data: comps, isError, isPlaceholderData, refetch } = useQuery({
+const { data: comps, isError: listError, isPlaceholderData, refetch: listRefetch } = useQuery({
   ...queries.competitions(),
   select: (data) => ({ upcoming: data.upcoming || [], ongoing: data.ongoing || [], past: data.past || [], loaded: true }),
   // placeholderData, not initialData: initialData is cached AS the answer, so
@@ -110,14 +138,90 @@ const { data: comps, isError, isPlaceholderData, refetch } = useQuery({
   // placeholderData is only what to show while finding out.
   placeholderData: { upcoming: [], ongoing: [], past: [], loaded: false },
 })
+
+// Search by name. The field is debounced; below 3 characters the normal list
+// stays on screen and nothing is requested.
+const searchText = ref('')
+const query = useDebouncedValue(searchText, 350)
+const searching = computed(() => canSearch(query.value) && canSearch(searchText.value))
+const shortQuery = computed(() => searchText.value.trim().length > 0 && !canSearch(searchText.value))
+const search = useQuery(queries.competitionSearch(query))
+const searchLoading = computed(() => search.isPending.value && search.fetchStatus.value !== 'idle')
+
+const isError = computed(() => (searching.value ? search.isError.value : listError.value))
+const refetch = () => (searching.value ? search.refetch() : listRefetch())
+
 // Re-read every half minute (nowUTC), so a registration that closes while the
 // list is open stops saying it is open.
-const items = computed(() =>
-  (comps.value?.upcoming ?? []).map((comp) => ({ comp, link: getLink(comp), ...compListing(comp, nowUTC.value) }))
-)
+const items = computed(() => {
+  const source = searching.value ? search.data.value?.competitions ?? [] : comps.value?.upcoming ?? []
+  return source.map((comp) => {
+    const venue = contactVenue(comp)
+    const listing = compListing(comp, nowUTC.value)
+    // "Not registered (yet)" would invite an action that is not on offer.
+    return { comp, link: getLink(comp), contactVenue: venue, ...listing, standing: venue && listing.standing === 'open' ? null : listing.standing }
+  })
+})
 </script>
 
 <style scoped>
+.cl-search {
+  position: relative;
+  margin-bottom: 0.75rem;
+}
+.cl-search__icon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  font-size: 1.25rem;
+  color: var(--p-text-dim);
+  pointer-events: none;
+}
+.cl-search__input {
+  width: 100%;
+  height: 2.75rem;
+  padding: 0 0.75rem 0 2.5rem;
+  border: 1px solid var(--p-border-light);
+  border-radius: var(--p-radius-lg);
+  background: var(--p-bg-card);
+  color: var(--p-text);
+  font-size: 1rem;
+}
+.cl-search__input:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
+}
+.cl-hint {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--p-text-muted);
+}
+.cl-chip {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--p-border-light);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--p-text-muted);
+}
+.cl-venue {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--p-text-secondary);
+}
+.cl-venue .material-icons {
+  flex-shrink: 0;
+  font-size: 1.0625rem;
+  color: var(--p-text-dim);
+}
 .cl {
   max-width: 42rem;
   margin: 0 auto;

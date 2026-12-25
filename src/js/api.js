@@ -301,6 +301,10 @@ const api = {
     const ret = await axios.get(endpoint+"/competitions/upcoming",payload)
     return ret.data
   },
+  async searchCompetitions(q) {
+    const ret = await axios.get(endpoint+"/competitions/search", { params: { q } })
+    return ret.data
+  },
   async saveSettings(payload) {
     const ret = await axios.post(endpoint+"/settings/user",payload)
     return ret.data
