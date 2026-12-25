@@ -10,7 +10,7 @@
           </f7-nav-right>
         </f7-navbar>
         <f7-block v-if="compResults != null">
-          <show-results :type="comp.tyyppi" :last-update="lastResultUpdate" :results="compResults.results" />
+          <show-results :type="shownResultsType" :last-update="lastResultUpdate" :results="compResults.results" />
         </f7-block>
       </f7-page>
 
@@ -70,7 +70,7 @@
 
       <div v-if="compOngoing ">
 
-        <div v-if="comp.tyyppi == 'variable_points'">
+        <div v-if="hasVariablePoints">
           <p-button class="bg-yellow-400 dark:bg-yellow-600" @click="showPointsPerRoute=!showPointsPerRoute">Toggle show points per route</p-button>
         </div>
 
@@ -78,9 +78,9 @@
         <div class="text-center">
           <span class="dark:text-white text-black text-lg">{{ timeLeft }}</span>
         </div>
-        <p v-if="!isLadderType" class="text-center">{{ t('comps.delete_ascent_hint') }}</p>
+        <p v-if="!sortedProblems.some(isLadderRoute)" class="text-center">{{ t('comps.delete_ascent_hint') }}</p>
         <p v-else class="text-center">Swipe left to delete an ascent</p>
-        <p v-if="comp.tyyppi == 'sport'" class="text-center text-sm text-gray-400">{{ t('comps.sport_points_hint') }}</p>
+        <p v-if="usesAnyType(comp, ['sport'])" class="text-center text-sm text-gray-400">{{ t('comps.sport_points_hint') }}</p>
         <f7-list class="m-0">
           <f7-list-item>
             <template #title>
@@ -89,7 +89,7 @@
             </template>
           </f7-list-item>
 
-          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" :class="ladderRowClass">
+          <f7-list-item swipeout v-for="prob in sortedProblems" :key="prob.id" :class="ladderRowClass(prob)">
             <f7-swipeout-actions right>
               <f7-swipeout-button color="red" close @click="() => onDeleted(prob.id)" confirm-text="Are you sure you want to delete this tick?">Delete</f7-swipeout-button>
             </f7-swipeout-actions>
@@ -105,10 +105,10 @@
               </div>
             </template>
             <template #title>
-              <div v-if="comp.tyyppi == 'variable_points'">
+              <div v-if="routeType(comp, prob) == 'variable_points'">
                 <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
-              <div v-else-if="comp.tyyppi == 'predefined_plus_flashcomp'" class="flex flex-row ">
+              <div v-else-if="routeType(comp, prob) == 'predefined_plus_flashcomp'" class="flex flex-row ">
                 
                 <div class="flex flex-row items-center mr-2">
                 <div class="text-sm font-bold bg-blue-500 text-white rounded-md p-1 dark:bg-blue-600 mr-1 w-8 h-8 flex items-center justify-center">
@@ -117,14 +117,14 @@
                 </div>
                 <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
-              <div v-else-if="comp.tyyppi=='checkpoint_points'" class="w-full">
+              <div v-else-if="routeType(comp, prob) == 'checkpoint_points'" class="w-full">
                 <checkpoint-ladder
                   :problem="prob"
                   :state="ladderFor(prob)"
                   readonly
                 />
               </div>
-              <div v-else-if="comp.tyyppi=='fixed_points_best_n'" class="flex flex-row">
+              <div v-else-if="routeType(comp, prob) == 'fixed_points_best_n'" class="flex flex-row">
                 <div class="flex flex-row items-center mr-2">
                   <div class="text-sm font-bold bg-blue-500 text-white rounded-md p-1 dark:bg-blue-600 mr-1 min-w-[2rem] h-8 flex items-center justify-center">
                     {{ prob.pivot.max_points }}
@@ -132,14 +132,14 @@
                 </div>
                 <f7-stepper fill :min="1" :value="tries[prob.id]?.tries || 1" @stepper:change="(num) => setTries(prob.id, num)"></f7-stepper>
               </div>
-              <div v-else-if="comp.tyyppi=='sport'">
+              <div v-else-if="routeType(comp, prob) == 'sport'">
                 <input :value="sportPointsDisplay(prob.id)" @change="(e) => onChangeSportPoints(prob.id, e)" class="border border-white h-12 w-24" :placeholder="t('Enter points')" type="text" />
               </div>
-              <div v-else-if="isZoneLadderType" class="w-full">
+              <div v-else-if="isZoneLadderRoute(prob)" class="w-full">
                 <checkpoint-ladder
                   :problem="prob"
                   :state="ladders.stateFor(prob)"
-                  :options="zoneLadderOptions"
+                  :options="zoneLadderOptionsFor(routeType(comp, prob))"
                   :disabled="!compOngoing || !!ladders.lockedReason.value"
                   :locked-reason="ladders.lockedReason.value"
                   :saving="ladders.isSaving(prob.id)"
@@ -161,7 +161,7 @@
             </template>
             <template #after>
               <p-button
-                v-if="!isZoneLadderType"
+                v-if="!isZoneLadderRoute(prob)"
                 :disabled="busy[prob.id]"
                 @click="() => onSave(prob.id)"
                 class="w-20 py-2 dark:bg-green-500 bg-green-600 disabled:opacity-50"
@@ -169,7 +169,7 @@
               <span v-if="isTicked(prob.id)" class="w-5 text-red-400 font-bold text-2xl">✓</span>
               <span v-else class="w-5 text-white font-bold text-2xl">&nbsp;</span>
               <button
-                v-if="!isLadderType && isTicked(prob.id)"
+                v-if="!isLadderRoute(prob) && isTicked(prob.id)"
                 type="button"
                 data-test="delete-ascent"
                 class="w-11 h-11 shrink-0 flex items-center justify-center rounded-md text-red-600 dark:text-red-400 active:bg-red-500/20"
@@ -210,6 +210,7 @@ import { fromServer as ladderFromServer } from '@helpers/ladder.js'
 import { useCheckpointLadders } from '@js/useCheckpointLadders.js'
 import { TOP_POINTS_TYPES, TRIES_AND_BONUS_TYPES, myCheckpointFor as myCheckpointForHelper } from '@helpers/checkpoints.js'
 import ShowResults from './ShowResults.vue'
+import { effectiveType, routeType, usesAnyType } from '@helpers/effectiveType.js'
 import { webendpoint } from '@js/api.js'
 
 import {  toaster } from '@helpers/notifications.js'
@@ -246,9 +247,20 @@ const isTicked = (pid) => {
 }
 
 // Route ids the climber has already topped in this comp (the preview only applies to the rest).
+const routeById = (pid) => (props.comp?.problems ?? []).find((p) => p.id == pid)
 const toppedIds = computed(() => Object.keys(props.comp?.userticks || {}).map(Number))
-const isTopPointsType = computed(() => TOP_POINTS_TYPES.includes(props.comp.tyyppi))
-const isTriesAndBonusType = computed(() => TRIES_AND_BONUS_TYPES.includes(props.comp.tyyppi))
+// Mixed staged comps score each stage by its own type: per-route decisions go
+// through routeType(), competition-wide ones ask whether any stage uses a type.
+const isTopPointsType = computed(() => usesAnyType(props.comp, TOP_POINTS_TYPES))
+const hasVariablePoints = computed(() => usesAnyType(props.comp, ['variable_points']))
+const isTriesAndBonusType = computed(() => usesAnyType(props.comp, TRIES_AND_BONUS_TYPES))
+const isTriesAndBonusRoute = (pid) => TRIES_AND_BONUS_TYPES.includes(routeType(props.comp, routeById(pid)))
+// The results popup shows the stage the server reports (staged results), else
+// the current stage's type; unstaged comps keep comp.tyyppi.
+const shownResultsType = computed(() => (
+  compResultsQuery.data.value?.stage?.effective_type
+  ?? effectiveType(props.comp, props.comp?.current_stage_id)
+))
 const myCheckpointFor = (pid) => myCheckpointForHelper(props.comp?.my_checkpoints, pid)
 // Read-only here: the checkpoint endpoints need a signed-in climber.
 const ladderFor = (prob) => {
@@ -264,10 +276,10 @@ const ladderFor = (prob) => {
 // signed-in page: a zone or bonus goes to the comp's checkpoint results, only
 // the Top is a real tick. Rungs below the top, per type.
 const ZONE_COUNTS = { ifsc_2024_bouldering: 2, ifsc_2018_bouldering: 1, traditional: 1, flashcomp: 1 }
-const isZoneLadderType = computed(() => ZONE_COUNTS[props.comp.tyyppi] != null)
-const isLadderType = computed(() => props.comp.tyyppi == 'checkpoint_points' || isZoneLadderType.value)
-const zoneLadderOptions = computed(() => {
-  if (props.comp.tyyppi == 'ifsc_2024_bouldering') {
+const isZoneLadderRoute = (prob) => ZONE_COUNTS[routeType(props.comp, prob)] != null
+const isLadderRoute = (prob) => routeType(props.comp, prob) == 'checkpoint_points' || isZoneLadderRoute(prob)
+const zoneLadderOptionsFor = (type) => {
+  if (type == 'ifsc_2024_bouldering') {
     return [
       { label: t('comps.low_zone'), value: 1, points: 5 },
       { label: t('comps.high_zone'), value: 2, points: 10 },
@@ -275,19 +287,19 @@ const zoneLadderOptions = computed(() => {
     ]
   }
   // flashcomp's points depend on the tries taken, so its rungs show none.
-  const flash = props.comp.tyyppi == 'flashcomp'
+  const flash = type == 'flashcomp'
   return [
     { label: t('comps.bonus'), value: 1, points: flash ? null : 3 },
     { label: t('comps.top'), value: 'top', points: flash ? null : 25 },
   ]
-})
+}
 // A ladder takes the row's spare width. checkpoint_points' read-only ladder
 // still has the Save button beside it, so that row stacks the button under
 // the ladder (see the styles at the end of this file).
-const ladderRowClass = computed(() => {
-  const stacked = props.comp.tyyppi == 'checkpoint_points'
-  return { 'comp-row--ladder': isLadderType.value, 'comp-row--ladder-stacked': stacked }
-})
+const ladderRowClass = (prob) => {
+  const stacked = routeType(props.comp, prob) == 'checkpoint_points'
+  return { 'comp-row--ladder': isLadderRoute(prob), 'comp-row--ladder-stacked': stacked }
+}
 const errors = ref("")
 const showPointsPerRoute = ref(false)
 const showResultList = ref(false)
@@ -433,7 +445,7 @@ watch(compResultsQuery.data, () => { lastResultUpdate.value = dayjs() })
 
 let timerID = null
 
-if (props.comp.tyyppi == 'variable_points') {
+if (hasVariablePoints.value) {
   const fetchPointsPerRoute = () => {
     // Update points per route
     const payload = { compid: props.comp.id, point_entry_key: climber.value.point_entry_key }
@@ -481,10 +493,10 @@ const ladders = useCheckpointLadders({
   t,
   saveTop: (pid, triesToTop, triesBonus) => {
     setTries(pid, triesToTop)
-    return saveTickFor(pid, isTriesAndBonusType.value ? triesBonus : undefined)
+    return saveTickFor(pid, isTriesAndBonusRoute(pid) ? triesBonus : undefined)
   },
   deleteTop: (pid) => deleteTickByProblemMutate(withKey({ problemid: pid, compid: props.comp.id })),
-  zonesFor: () => ZONE_COUNTS[props.comp.tyyppi] ?? 0,
+  zonesFor: (prob) => ZONE_COUNTS[routeType(props.comp, prob)] ?? 0,
   saveCheckpoint: (payload) => saveCheckpointMutate(withKey(payload)),
   deleteCheckpoint: (payload) => deleteCheckpointMutate(withKey(payload)),
   bonusAffectsTop: isTriesAndBonusType.value,
@@ -497,7 +509,7 @@ const ladders = useCheckpointLadders({
 // saved as the route's score so it never counts as an ascent.
 const onSave = (id) => {
   const points = parseSportPoints(tries.value[id]?.sport_points)
-  if (props.comp.tyyppi != 'sport' || points === 1000) return doTick(id)
+  if (routeType(props.comp, routeById(id)) != 'sport' || points === 1000) return doTick(id)
   return saveSportScore(id, points)
 }
 const saveSportScore = (id, score) => {
@@ -610,11 +622,11 @@ const sortedProblems = computed(() => {
       return anum - bnum
     }
   })
-  if (props.comp.tyyppi == 'sport') {
+  if (usesAnyType(props.comp, ['sport'])) {
     // Add additional filtering, if there are route bindings...
     const compClimber = props.comp.paidregistrations.find(x => x.id == climber.value.id)
     return probs.filter(x => {
-      if (x.pivot == null) {
+      if (x.pivot == null || routeType(props.comp, x) != 'sport') {
         return true
       }
       return x.pivot.bind_to_category == compClimber.pivot.serieid

@@ -7,6 +7,7 @@ import { mutations } from '@js/mutations.js'
 import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
 import { toaster } from '@helpers/notifications.js'
+import { routeType, usesAnyType } from '@helpers/effectiveType.js'
 const { t } = useI18n()
 const { mutateAsync: addTopJudgingMutate } = useMutation(mutations.addTopJudging())
 const { mutateAsync: addCheckpointJudgingMutate } = useMutation(mutations.addCheckpointJudging())
@@ -26,12 +27,20 @@ watch(triesTop, (top) => { if (top < triesBonus.value) triesTop.value = triesBon
 const hits = ref([])
 const search = ref('')
 const apiurl = 'https://pwa.problemator.fi'
-const isCheckpointComp = computed(() => CHECKPOINT_TYPES.includes(props.comp?.tyyppi))
+// Mixed staged comps score each stage by its own type: the checkpoint picker
+// is for routes of checkpoint stages, so it shows when any stage is one and
+// the pickable routes are narrowed to those stages' routes (below).
+const isCheckpointComp = computed(() => usesAnyType(props.comp, CHECKPOINT_TYPES))
+const isCheckpointRoute = (p) => CHECKPOINT_TYPES.includes(routeType(props.comp, p))
+// The plain top/bonus ascent form stays for routes of non-checkpoint stages; an
+// unmixed checkpoint comp hides it exactly as before.
+const showAscentForm = computed(() => !isCheckpointComp.value
+  || (props.comp?.problems ?? []).some((p) => !isCheckpointRoute(p)))
 const cpProblemId = ref('')
 const cpProblem = computed(() => (props.comp.problems ?? []).find((p) => p.id == cpProblemId.value) ?? null)
 const cpChoices = computed(() => checkpointOptions(cpProblem.value))
 const cpProblems = computed(() =>
-  [...(props.comp.problems ?? [])].sort((a, b) => parseInt(a.pivot.num) - parseInt(b.pivot.num))
+  [...(props.comp.problems ?? [])].filter(isCheckpointRoute).sort((a, b) => parseInt(a.pivot.num) - parseInt(b.pivot.num))
 )
 // Top is recorded via the ordinary ascent path (see pickCheckpoint below), not
 // through this select, so it always stays its own button.
@@ -291,7 +300,7 @@ const fetchContender = debounce(() => {
       </div>
     </div>
 
-    <f7-list v-if="!isCheckpointComp" no-hairlines-md class="mb-2 p-0">
+    <f7-list v-if="showAscentForm" no-hairlines-md class="mb-2 p-0">
       <f7-list-input
         label="Route numbers (comma separated)"
         type="text"
@@ -339,7 +348,7 @@ const fetchContender = debounce(() => {
       </div>
     </div>
     <div class="mt-5 py-1 flex flex-col">
-      <button v-if="!isCheckpointComp" @click="addAscent" class="button px-8 py-3 my-1" type="button">
+      <button v-if="showAscentForm" @click="addAscent" class="button px-8 py-3 my-1" type="button">
         Add ascent
       </button>
       <button

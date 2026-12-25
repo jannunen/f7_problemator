@@ -799,3 +799,40 @@ describe('CompetitionEntry: route details per-problem stats', () => {
     expect(html).not.toContain('data-test="route-stats"')
   })
 })
+
+// Mixed staged comp: Qualifying scored as variable_points (inherited), Final as
+// fixed_points_best_n. Each route is entered by its own stage's type.
+describe.each([['CompetitionEntry', CompetitionEntry], ['PublicCompetitionEntry', PublicCompetitionEntry]])('%s in a mixed staged comp', (_, Component) => {
+  const mixedComp = (tyyppi = 'variable_points', stages) => ({
+    ...makeComp(tyyppi),
+    problems: [
+      { ...problem(1, 1), pivot: { num: 1, max_points: 100, stage_id: 10 } },
+      { ...problem(2, 2), pivot: { num: 2, max_points: 250, stage_id: 11 } },
+    ],
+    stages: stages ?? [
+      { id: 10, name: 'Qualifying', scoring_type: null, effective_type: 'variable_points' },
+      { id: 11, name: 'Final', scoring_type: 'fixed_points_best_n', effective_type: 'fixed_points_best_n' },
+    ],
+  })
+  it('shows the fixed-points badge only on the Final route', async () => {
+    const html = await render(Component, mixedComp())
+    expect(count(html, 'data-stub="f7-stepper"')).toBe(2)
+    expect(html).toContain('>250<')
+    expect(html).not.toContain('>100<')
+  })
+  it('switching a route to the other stage changes its entry form', async () => {
+    const comp = mixedComp('fixed_points_best_n', [
+      { id: 10, name: 'Qualifying', scoring_type: null, effective_type: 'fixed_points_best_n' },
+      { id: 11, name: 'Final', scoring_type: 'checkpoint_points', effective_type: 'checkpoint_points' },
+    ])
+    const html = await render(Component, comp)
+    expect(count(html, 'data-test="ladder"')).toBe(1)
+    expect(count(html, 'data-stub="f7-stepper"')).toBe(1)
+  })
+  it('without effective_type the comp type applies to every route (unmixed unchanged)', async () => {
+    const comp = { ...mixedComp(), stages: [{ id: 10, name: 'Q' }, { id: 11, name: 'F' }] }
+    const html = await render(Component, comp)
+    expect(count(html, 'data-stub="f7-stepper"')).toBe(2)
+    expect(html).not.toContain('>250<')
+  })
+})
