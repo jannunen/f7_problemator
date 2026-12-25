@@ -1,9 +1,9 @@
 <template>
   <div class="p-card">
     <div class="p-card__title">{{ t('comps.competitions') }}</div>
-    <a href="/competitions/upcoming" class="p-nav-item">
+    <a href="/competitions/upcoming" class="p-nav-item comp-row--active" data-test="active-comps-row">
       <span class="material-icons p-nav-item__icon">emoji_events</span>
-      <span class="p-nav-item__label">{{ t('comps.upcoming_competitions') }}</span>
+      <span class="p-nav-item__label comp-row__label">{{ t('comps.upcoming_competitions') }}</span>
       <span v-if="upcomingCount > 0" class="comp-badge comp-badge--red">{{ upcomingCount }}</span>
     </a>
     <a href="/competitions/past" class="p-nav-item">
@@ -47,5 +47,24 @@ const pastCount = computed(() => comps.value?.past.length || 0)
 .comp-badge--blue {
   background: rgba(56, 189, 248, 0.15);
   color: var(--p-accent-tint);
+}
+.comp-row--active {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.875rem 1rem;
+  background: var(--p-bg-deep, #0c1220);
+  border: 1px solid var(--p-border-accent, rgba(56, 189, 248, 0.15));
+  border-left: 3px solid var(--p-accent, #38bdf8);
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.35);
+  color: var(--p-text, #fff);
+}
+.comp-row--active:hover {
+  background: var(--p-bg-deep, #0c1220);
+  border-color: var(--p-accent, #38bdf8);
+}
+.comp-row--active .p-nav-item__icon {
+  color: var(--p-accent, #38bdf8);
+}
+.comp-row__label {
+  font-weight: 600;
 }
 </style>
