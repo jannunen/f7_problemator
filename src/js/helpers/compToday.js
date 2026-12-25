@@ -11,10 +11,11 @@ export const isRegisteredFor = (comp, climberId) =>
   (climberId != null && (comp?.paidregistrations || []).some((r) => r.id == climberId))
 
 /**
- * The competitions this climber is registered for that happen today: running
- * right now, or starting later today (local day). Looks at both the ongoing
- * and the upcoming list, because a comp that starts this evening is still
- * "upcoming" to the backend. One that has already ended is never returned.
+ * The competitions this climber is registered for whose tick time is active
+ * right now. One that starts later today, or has already ended, is not
+ * returned: it only counts once its tick window is open. Looks at both the
+ * ongoing and the upcoming list, because the backend can still call a comp
+ * that has just opened "upcoming".
  */
 export function compsHappeningToday(data, climberId, now = dayjs()) {
   const seen = new Set()
@@ -23,11 +24,7 @@ export function compsHappeningToday(data, climberId, now = dayjs()) {
     if (!comp || seen.has(comp.id)) continue
     seen.add(comp.id)
     if (!isRegisteredFor(comp, climberId)) continue
-    const end = parseBound(comp.timespan_end)
-    if (end && !now.isBefore(end)) continue // already over
-    const start = parseBound(comp.timespan_start)
-    const startsToday = !!start && start.local().isSame(now, 'day')
-    if (isCompRunning(comp, now.utc()) || startsToday) out.push(comp)
+    if (isCompRunning(comp, now.utc())) out.push(comp)
   }
   return out
 }

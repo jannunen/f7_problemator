@@ -13,9 +13,17 @@ describe('compsHappeningToday', () => {
     const data = { ongoing: [comp(1, '2026-12-19 08:00:00', '2026-12-19 20:00:00')], upcoming: [] }
     expect(compsHappeningToday(data, 5, now).map((c) => c.id)).toEqual([1])
   })
-  it('includes a registered comp that starts later today, though the backend calls it upcoming', () => {
-    const data = { ongoing: [], upcoming: [comp(2, '2026-12-19 17:00:00', '2026-12-19 21:00:00')] }
+  it('includes a running comp even when the backend still lists it as upcoming', () => {
+    const data = { ongoing: [], upcoming: [comp(2, '2026-12-19 09:00:00', '2026-12-19 21:00:00')] }
     expect(compsHappeningToday(data, 5, now).map((c) => c.id)).toEqual([2])
+  })
+  it('skips a registered comp that only starts later today: its tick time is not active yet', () => {
+    const data = { ongoing: [], upcoming: [comp(7, '2026-12-19 17:00:00', '2026-12-19 21:00:00')] }
+    expect(compsHappeningToday(data, 5, now)).toEqual([])
+  })
+  it('skips a comp that has ended', () => {
+    const data = { ongoing: [comp(8, '2026-12-19 06:00:00', '2026-12-19 09:00:00')], upcoming: [] }
+    expect(compsHappeningToday(data, 5, now)).toEqual([])
   })
   it('skips comps on other days, finished ones, and ones the climber is not in', () => {
     const data = {
