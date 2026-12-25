@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { minOneTries, compTickTries, parseSportPoints } from '../src/js/helpers/compTries.js'
+import { describe, it, expect, vi } from 'vitest'
+import { minOneTries, compTickTries, parseSportPoints, saveLoweredSportScore } from '../src/js/helpers/compTries.js'
 
 describe('minOneTries', () => {
   it.each([[1, 1], [2, 2], [17, 17], ['3', 3], [2.9, 2]])('keeps %s as %s', (v, out) => {
@@ -56,5 +56,57 @@ describe('parseSportPoints (mirrors the backend SportPointsParser)', () => {
   it('leaves anything else unparsed, as the backend does', () => {
     expect(parseSportPoints('abc')).toBe('abc')
     expect(parseSportPoints('top')).toBe('top')
+  })
+})
+
+describe('saveLoweredSportScore', () => {
+  const ok = () => Promise.resolve('ok')
+  const fail = (err = new Error('nope')) => () => Promise.reject(err)
+
+  it('saves straight through when there was no top to remove', async () => {
+    const deleteTick = vi.fn(ok)
+    const saveScore = vi.fn(ok)
+    const restoreTick = vi.fn(ok)
+    await saveLoweredSportScore({ hasTick: false, deleteTick, saveScore, restoreTick })
+    expect(deleteTick).not.toHaveBeenCalled()
+    expect(saveScore).toHaveBeenCalledTimes(1)
+    expect(restoreTick).not.toHaveBeenCalled()
+  })
+
+  it('deletes the top first, then saves the new score, when both succeed', async () => {
+    const order = []
+    const deleteTick = vi.fn(() => { order.push('delete'); return ok() })
+    const saveScore = vi.fn(() => { order.push('save'); return ok() })
+    const restoreTick = vi.fn(ok)
+    await saveLoweredSportScore({ hasTick: true, deleteTick, saveScore, restoreTick })
+    expect(order).toEqual(['delete', 'save'])
+    expect(restoreTick).not.toHaveBeenCalled()
+  })
+
+  it('never restores when the delete itself fails: nothing was removed', async () => {
+    const err = new Error('delete failed')
+    const deleteTick = fail(err)
+    const saveScore = vi.fn(ok)
+    const restoreTick = vi.fn(ok)
+    await expect(saveLoweredSportScore({ hasTick: true, deleteTick, saveScore, restoreTick })).rejects.toBe(err)
+    expect(saveScore).not.toHaveBeenCalled()
+    expect(restoreTick).not.toHaveBeenCalled()
+  })
+
+  it('restores the deleted top when the new score fails to save, but still reports that failure', async () => {
+    const err = new Error('save failed')
+    const deleteTick = vi.fn(ok)
+    const saveScore = fail(err)
+    const restoreTick = vi.fn(ok)
+    await expect(saveLoweredSportScore({ hasTick: true, deleteTick, saveScore, restoreTick })).rejects.toBe(err)
+    expect(restoreTick).toHaveBeenCalledTimes(1)
+  })
+
+  it('still reports the original save failure even when the restore itself also fails', async () => {
+    const err = new Error('save failed')
+    const deleteTick = vi.fn(ok)
+    const saveScore = fail(err)
+    const restoreTick = fail(new Error('restore failed too'))
+    await expect(saveLoweredSportScore({ hasTick: true, deleteTick, saveScore, restoreTick })).rejects.toBe(err)
   })
 })

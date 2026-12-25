@@ -2,16 +2,39 @@
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import useDebouncedRef, { debounce } from '@helpers/debouncedRef.js'
-import { useMutation } from '@tanstack/vue-query'
+import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { queries } from '@js/queryKeys.js'
 import { mutations } from '@js/mutations.js'
 import axios from 'axios'
 import { checkpointOptions, checkpointDisplayLabel, CHECKPOINT_TYPES } from '@helpers/checkpoints.js'
 import { toaster } from '@helpers/notifications.js'
 import { routeType, usesAnyType } from '@helpers/effectiveType.js'
+import api from '@js/api.js'
+import { problemsOfStage, stageEntrants, judgeSubmit, ascentsOfStage, stageRefusal, refusalMessageKey, refusalMessageParams, stageSwitchReset, judgingResponseStillApplies } from '@helpers/compStages.js'
 const { t } = useI18n()
 const { mutateAsync: addTopJudgingMutate } = useMutation(mutations.addTopJudging())
 const { mutateAsync: addCheckpointJudgingMutate } = useMutation(mutations.addCheckpointJudging())
-const props = defineProps(['comp'])
+const { mutateAsync: removeJudgeAscentMutate } = useMutation(mutations.removeJudgeAscent())
+const props = defineProps({
+  comp: Object,
+  // A competition with stages (JudgingComponent's useCompStage): scored one
+  // stage at a time through the stage-gated backend API. Empty: today's sheet.
+  stages: { type: Array, default: () => [] },
+  stageId: { type: [Number, String], default: null },
+  stageClosed: { type: Boolean, default: false },
+})
+const isStaged = computed(() => props.stages.length > 0)
+// A refused stage write is explained (true) and the competition read again,
+// as the entry screens do; anything else is the caller's.
+const queryClient = useQueryClient()
+const handledAsStageRefusal = (err) => {
+  const refusal = stageRefusal(err)
+  if (refusal) {
+    toaster(t(refusalMessageKey(refusal, { judge: true, stages: props.stages }), refusalMessageParams(refusal)))
+    queryClient.invalidateQueries({ queryKey: queries.competition(props.comp.id).queryKey.value })
+  }
+  return refusal != null
+}
 const contid = ref(null)
 const selected = ref(null)
 const ascents = ref([])
@@ -40,7 +63,7 @@ const cpProblemId = ref('')
 const cpProblem = computed(() => (props.comp.problems ?? []).find((p) => p.id == cpProblemId.value) ?? null)
 const cpChoices = computed(() => checkpointOptions(cpProblem.value))
 const cpProblems = computed(() =>
-  [...(props.comp.problems ?? [])].filter(isCheckpointRoute).sort((a, b) => parseInt(a.pivot.num) - parseInt(b.pivot.num))
+  [...problemsOfStage(props.comp.problems ?? [], props.stages, props.stageId)].filter(isCheckpointRoute).sort((a, b) => parseInt(a.pivot.num) - parseInt(b.pivot.num))
 )
 // Top is recorded via the ordinary ascent path (see pickCheckpoint below), not
 // through this select, so it always stays its own button.
@@ -57,6 +80,7 @@ const onCpSelectChange = (e) => {
   if (opt) pickCheckpoint(opt)
 }
 const pickCheckpoint = (opt) => {
+  if (props.stageClosed) return
   if (isNaN(parseInt(contid.value))) {
     alert('Cannot add without contender id')
     return
@@ -76,7 +100,7 @@ const pickCheckpoint = (opt) => {
         tries_bonus: triesBonus.value,
       })
       .then(() => toaster(t('judging.top_recorded')))
-      .catch((err) => toaster(err?.response?.data?.message || err?.message || t('judging.top_failed')))
+      .catch((err) => handledAsStageRefusal(err) || toaster(err?.response?.data?.message || err?.message || t('judging.top_failed')))
     return
   }
   // Capture at send-time: the judge may switch cpProblemId (and therefore
@@ -105,13 +129,16 @@ const pickCheckpoint = (opt) => {
         toaster(ret?.message || t('judging.checkpoint_failed'))
       }
     })
-    .catch((err) => toaster(err?.response?.data?.message || err?.message || t('judging.checkpoint_failed')))
+    .catch((err) => handledAsStageRefusal(err) || toaster(err?.response?.data?.message || err?.message || t('judging.checkpoint_failed')))
 }
 const clearSearch= () => {
  search.value = ''
  hits.value = [] 
 }
+// Shown rows: with stages only the chosen stage's (each row's stage_id).
+const shownAscents = computed(() => (isStaged.value ? ascentsOfStage(ascents.value, props.stages, props.stageId) : ascents.value))
 const fetchAscents = () => {
+  if (isStaged.value) return fetchStagedAscents()
   const url =
     apiurl +
     '/t/problemator/competitions/contender/_list_points/?format=json&contid=' +
@@ -128,6 +155,7 @@ const fetchAscents = () => {
 }
 
 const addAscent = () => {
+  if (props.stageClosed) return
   if (isNaN(parseInt(contid.value))) {
     alert('Cannot add without contender id')
     return
@@ -136,6 +164,52 @@ const addAscent = () => {
     alert('Cannot add without route id(s)')
     return
   }
+  const submit = judgeSubmit({
+    comp: props.comp,
+    stages: props.stages,
+    stageId: props.stageId,
+    contender: contid.value,
+    numbersText: routeIds.value,
+    triesTop: triesTop.value,
+    triesBonus: triesBonus.value,
+  })
+  if (submit.action === 'legacy') return addLegacyAscent()
+  if (submit.action === 'toast_unknown') {
+    toaster(t('judging.unknown_route_numbers', { numbers: submit.unknown.join(', ') }, { escapeParameter: true }))
+    return
+  }
+  if (submit.action === 'empty') {
+    alert('Cannot add without route id(s)')
+    return
+  }
+  return addStagedAscent(submit.payload)
+}
+
+// A competition with stages: the gated backend route, never the legacy host.
+// The chosen stage/contender are captured now: if either changed by the time
+// this resolves, the response is another context's and must not be shown.
+const addStagedAscent = (payload) => {
+  const requested = { stageId: props.stageId, contid: contid.value }
+  return api.addCompAscent(payload)
+    .then((ret) => {
+      if (ret?.error) {
+        toaster(ret.message)
+        return
+      }
+      if (!judgingResponseStillApplies(requested, { stageId: props.stageId, contid: contid.value })) return
+      ascents.value = Array.isArray(ret?.ascents) ? ret.ascents : []
+    })
+    .catch((err) => handledAsStageRefusal(err) || toaster(err?.response?.data?.message || t('judging.add_failed')))
+}
+const fetchStagedAscents = () => {
+  if (isNaN(parseInt(contid.value))) return
+  return api.fetchCompAscents({ compid: props.comp.id, contenderid: contid.value })
+    .then((data) => {
+      ascents.value = Array.isArray(data) ? data : []
+    })
+}
+
+const addLegacyAscent = () => {
   const url =
     apiurl + '/t/problemator/competitions/contender/add_ascent/?spessukey=jekkukey'
   const params = {
@@ -160,6 +234,16 @@ const addAscent = () => {
 }
 
 const removeAscent = (tickid) => {
+  if (props.stageClosed) return
+  if (isStaged.value) {
+    return removeJudgeAscentMutate({ compid: props.comp.id, tickid })
+      .then(() => fetchStagedAscents())
+      .catch((err) => {
+        if (handledAsStageRefusal(err)) return
+        toaster(t('comps.delete_failed'))
+        console.log(err)
+      })
+  }
   const url =
     apiurl +
     '/t/problemator/competitions/problem/del_ascent/?tickid=' +
@@ -194,7 +278,7 @@ const fetchContender = debounce(() => {
   hits.value = []
   // Find  from local paidregistrations
   const contenders = props.comp.paidregistrations
-  hits.value = contenders.filter((contender) => {
+  const found = contenders.filter((contender) => {
     const lower = search.value.toLowerCase()
     if (contender.etunimi.toLowerCase().includes(lower)) {
         return true
@@ -205,15 +289,31 @@ const fetchContender = debounce(() => {
       return false
 
     })
-      
-  
+  // With stages: only the chosen stage's entrants.
+  hits.value = isStaged.value ? stageEntrants(props.comp, props.stageId, found) : found
 }, 200)
+
+// Another stage: its routes are other routes, and a contender who is not
+// among its entrants is no longer the one being judged.
+watch(() => props.stageId, (now, before) => {
+  if (!isStaged.value || String(now) === String(before)) return
+  const reset = stageSwitchReset(props.comp, now, { contid: contid.value, selected: selected.value })
+  if (reset.clearRoutes) {
+    routeIds.value = ''
+    cpProblemId.value = ''
+  }
+  hits.value = []
+  if (reset.clearContender) clearContender()
+})
 </script>
 <template>
   <h1 class="my-1 font-bold text-xl">Judging sheet - bouldering</h1>
 
   <form v-if="comp != null" action="" name="add_ascents" id="add_ascents">
     <h1 class="my-1 font-bold text-xl">{{ comp.compname }}</h1>
+    <div v-if="stageClosed" data-test="stage-block" role="status" class="my-2 p-2 font-bold bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100 border border-red-700 rounded-md">
+      {{ t('stages.stage_closed') }}
+    </div>
 
     <div class="my-2">
       Start writing any part of the contender name. Or use number in shirt. You can even
@@ -257,9 +357,9 @@ const fetchContender = debounce(() => {
     </div>
 
     <div v-if="isCheckpointComp" class="mb-3 p-2 bg-gray-100 dark:bg-gray-800 rounded-md" data-test="checkpoint-picker">
-      <select v-model="cpProblemId" class="w-full border border-black rounded-md p-2 mb-2">
+      <select v-model="cpProblemId" :disabled="stageClosed" class="w-full border border-black rounded-md p-2 mb-2">
         <option value="">{{ t('judging.pick_problem') }}</option>
-        <option v-for="p in cpProblems" :key="p.id" :value="p.id">{{ p.pivot.num }} {{ p.tag }}</option>
+        <option v-for="p in cpProblems" :key="p.id" :value="p.id">{{ p.pivot.num }} {{ p.tag ?? '' }}</option>
       </select>
       <div v-if="cpProblem != null">
         <div class="text-sm font-bold mb-1">{{ t('judging.highest_point') }}</div>
@@ -268,6 +368,7 @@ const fetchContender = debounce(() => {
             class="p-select flex-1 min-w-0"
             style="font-size: 0.875rem; line-height: 1.2; height: auto; padding-top: 0.375rem; padding-bottom: 0.375rem"
             data-test="checkpoint-select"
+            :disabled="stageClosed"
             value=""
             @change="onCpSelectChange"
           >
@@ -280,6 +381,7 @@ const fetchContender = debounce(() => {
             type="button"
             class="px-3 py-2 rounded text-sm font-bold text-white bg-yellow-500"
             data-test="chip-top"
+            :disabled="stageClosed"
             @click="() => pickCheckpoint(cpTopOption)"
           >
             {{ checkpointDisplayLabel(cpChoices, cpTopOption.value, t) }} ({{ cpTopOption.points }})
@@ -292,6 +394,7 @@ const fetchContender = debounce(() => {
             type="button"
             class="px-3 py-2 rounded text-sm font-bold text-white"
             :class="opt.value === 'top' ? 'bg-yellow-500' : 'bg-indigo-500'"
+            :disabled="stageClosed"
             @click="() => pickCheckpoint(opt)"
           >
             {{ checkpointDisplayLabel(cpChoices, opt.value, t) }} ({{ opt.points }})
@@ -348,7 +451,7 @@ const fetchContender = debounce(() => {
       </div>
     </div>
     <div class="mt-5 py-1 flex flex-col">
-      <button v-if="showAscentForm" @click="addAscent" class="button px-8 py-3 my-1" type="button">
+      <button v-if="showAscentForm" @click="addAscent" :disabled="stageClosed" class="button px-8 py-3 my-1" type="button">
         Add ascent
       </button>
       <button
@@ -359,17 +462,19 @@ const fetchContender = debounce(() => {
         Fetch ascents
       </button>
     </div>
-    <div v-if="ascents.length > 0">
+    <div v-if="shownAscents.length > 0">
       <ul class="my-2">
         <li
-          v-for="asc in ascents"
+          v-for="asc in shownAscents"
           :key="asc.id"
           class="my-1 border border-gray-700 mx-4 text-center py-1 px-2 bg-blue-400 rounded-lg"
         >
           <div>
             Route: {{ asc.num }}, Tries top: {{ asc.tries }}, Tries bonus:
             {{ asc.tries_bonus }} {{ asc.sport_points }}
-            <a @click.prevent="removeAscent(asc.tickid)" class="font-bold text-red-500"
+            <button v-if="isStaged" type="button" :disabled="stageClosed" data-test="delete-ascent"
+              @click="removeAscent(asc.tickid)" class="font-bold text-red-500">X</button>
+            <a v-else @click.prevent="removeAscent(asc.tickid)" class="font-bold text-red-500"
               >X</a
             >
           </div>

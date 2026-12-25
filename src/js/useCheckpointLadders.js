@@ -2,6 +2,7 @@ import { ref, onUnmounted } from 'vue'
 import * as ladder from '@helpers/ladder.js'
 import { createLadderSync } from '@helpers/ladderSync.js'
 import { myCheckpointFor } from '@helpers/checkpoints.js'
+import { stageRefusal, refusalMessageKey, refusalMessageParams } from '@helpers/compStages.js'
 
 /**
  * The climber's zone tries ladders on one competition page.
@@ -11,6 +12,10 @@ import { myCheckpointFor } from '@helpers/checkpoints.js'
  * arrives. If a write fails the taps stay on screen marked 'Not saved' with
  * Retry (re-sends the whole state); only final refusals (locked, not ongoing,
  * not a participant) go back to the server's state and lock the ladders.
+ * A write refused for a stage reason (422 stage_locked / not_in_stage) is final
+ * for that route only: it says why, goes back to the server's state, drops what
+ * was queued on top of the refused state, offers no Retry, and leaves the other
+ * routes alone (the stage is not the whole competition).
  *
  * The Top goes through the ordinary tick path (tries = attempts) after the
  * zone stamps are saved; undoing it deletes that tick, then writes the
@@ -35,6 +40,9 @@ import { myCheckpointFor } from '@helpers/checkpoints.js'
  *                correcting that count while topped saves the tick again
  *   legacyZoneTries  (tick) => { rung: count }  zone counts a pre-ladder top tick carries;
  *                default: rung 1 from tries_bonus when bonusAffectsTop, else none
+ *   onStageRefusal  (refusal) => void   called once per write refused for a stage
+ *                reason ({reason, stageId, problemId}, see helpers/compStages.js);
+ *                the caller tells the climber and re-reads the competition
  */
 export function useCheckpointLadders({
   comp,
@@ -48,6 +56,7 @@ export function useCheckpointLadders({
   deleteCheckpoint,
   bonusAffectsTop = false,
   legacyZoneTries = null,
+  onStageRefusal = () => {},
 }) {
   const local = ref({}) // problemid -> ladder state for this session (holds the undo stack)
   const errors = ref({}) // problemid -> inline message
@@ -148,6 +157,25 @@ export function useCheckpointLadders({
   // Locked / not ongoing / not a participant will not get better by retrying.
   const isFinal = (err) => [400, 403].includes(err?.response?.status)
 
+  // Refused for a stage reason: final for this route. The taps (and whatever
+  // was queued on top of them) are forgotten, so the ladder shows the server's
+  // state and the next tap builds on it; nothing is kept for Retry.
+  // lockedReason stays as it is: the other stages' routes still take writes.
+  const refuse = (pid, refusal) => {
+    sync.block(pid)
+    if (retopTimers[pid]) {
+      cancelRetop(pid)
+      setTopBusy(pid, false)
+    }
+    delete failed[pid]
+    const rest = { ...local.value }
+    delete rest[pid]
+    local.value = rest
+    version.value++
+    setError(pid, t(refusalMessageKey(refusal, { stages: comp()?.stages }), refusalMessageParams(refusal)))
+    onStageRefusal(refusal)
+  }
+
   const probById = {}
   const rememberProb = (prob) => {
     probById[prob.id] = prob
@@ -170,6 +198,8 @@ export function useCheckpointLadders({
     },
     onFailed: (pid, err, sent) => {
       version.value++
+      const refusal = stageRefusal(err)
+      if (refusal) return refuse(pid, refusal)
       if (sync.hasQueued(pid)) return
       setError(pid, messageFor(err))
       if (isFinal(err)) {
@@ -213,6 +243,8 @@ export function useCheckpointLadders({
       const tries = next.topTries ?? next.attempts
       await saveTop(pid, tries, next.reached[1] ?? tickBonus(pid) ?? tries)
     } catch (err) {
+      const refusal = stageRefusal(err)
+      if (refusal) return refuse(pid, refusal)
       // The zones are saved; only the top tick is missing. Keep the zones,
       // offer the top again.
       const mine = local.value[pid] ?? next
@@ -231,8 +263,12 @@ export function useCheckpointLadders({
     try {
       await deleteTop(pid)
     } catch (err) {
-      setLocal(pid, before)
-      setError(pid, messageFor(err))
+      const refusal = stageRefusal(err)
+      if (refusal) refuse(pid, refusal)
+      else {
+        setLocal(pid, before)
+        setError(pid, messageFor(err))
+      }
       setTopBusy(pid, false)
       return
     }
@@ -349,6 +385,8 @@ export function useCheckpointLadders({
             local.value = next
           })
           .catch((err) => {
+            const refusal = stageRefusal(err)
+            if (refusal) return refuse(pid, refusal)
             setLocal(pid, cur)
             setError(pid, messageFor(err))
           })

@@ -107,7 +107,9 @@
     "checkpoint_recorded_label": "{label} tallennettu",
     "checkpoint_failed": "Tarkistuspisteen tallennus epäonnistui",
     "top_recorded": "Top tallennettu",
-    "top_failed": "Topin tallennus epäonnistui"
+    "top_failed": "Topin tallennus epäonnistui",
+    "unknown_route_numbers": "Eivät ole tämän vaiheen reittejä: {numbers}. Mitään ei tallennettu.",
+    "add_failed": "Nousun tallennus epäonnistui."
   },
   "comps": {
     "standalone_competition_title": "Kilpailupisteiden syöttö",
@@ -1015,5 +1017,21 @@
     "remove_mark": "Poista",
     "remove_mark_above": "Poista tämä ja ylemmät",
     "edit_done": "Valmis"
+  },
+  "stages": {
+    "stage": "Vaihe",
+    "overall": "Kokonaistulos",
+    "closed": "suljettu",
+    "stage_closed": "Tämä vaihe on suljettu. Sen tuloksia ei voi enää muuttaa.",
+    "not_in_stage": "Et ole mukana tässä vaiheessa.",
+    "contender_not_in_stage": "Kilpailija ei ole mukana tässä vaiheessa.",
+    "refused_locked": "Ei tallennettu: tämä vaihe on suljettu.",
+    "refused_not_in_stage": "Ei tallennettu: et ole mukana tässä vaiheessa.",
+    "refused_locked_foreign": "Ei tallennettu: {stage} on suljettu.",
+    "refused_not_in_stage_foreign": "Ei tallennettu: et ole mukana vaiheessa {stage}.",
+    "contender_not_in_stage_foreign": "Kilpailija ei ole mukana vaiheessa {stage}.",
+    "no_results": "Ei vielä tuloksia.",
+    "position": "Sija",
+    "load_failed": "Vaiheen tuloksia ei voitu ladata."
   }
 }

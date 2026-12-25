@@ -98,3 +98,64 @@ describe('queries.publicCompResults', () => {
     expect(queries.publicCompResults(7, 'abc').enabled.value).toBe(true)
   })
 })
+
+describe('queries.compResults with a stage', () => {
+  it('test_compResults_with_a_stage_has_its_own_key_and_sends_the_stage', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+    setAuthToken('a.real.jwt')
+
+    const q = queries.compResults(7, 32)
+    expect(q.queryKey.value).toEqual(['comp-results', 7, 32])
+    await q.queryFn()
+    expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, stage: 32 })
+
+    // a getter is read lazily
+    const g = queries.compResults(() => 7, () => 31)
+    expect(g.queryKey.value).toEqual(['comp-results', 7, 31])
+  })
+
+  it('test_compResults_without_a_stage_is_unchanged', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+    setAuthToken('a.real.jwt')
+
+    for (const stage of [undefined, null, () => null]) {
+      api.getCompResults.mockClear()
+      const q = queries.compResults(7, stage)
+      expect(q.queryKey.value).toEqual(['comp-results', 7])
+      await q.queryFn()
+      expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7 })
+    }
+  })
+})
+
+describe('queries.publicCompResults with a stage', () => {
+  it('test_publicCompResults_with_a_stage_has_its_own_key_and_sends_the_stage', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+
+    const q = queries.publicCompResults(7, 'abc', 32)
+    expect(q.queryKey.value).toEqual(['public-comp-results', 7, 32])
+    await q.queryFn()
+    expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, point_entry_key: 'abc', stage: 32 }, '/compkey')
+  })
+
+  it('test_publicCompResults_without_a_stage_is_unchanged', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+
+    const q = queries.publicCompResults(7, 'abc')
+    expect(q.queryKey.value).toEqual(['public-comp-results', 7])
+    await q.queryFn()
+    expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, point_entry_key: 'abc' }, '/compkey')
+  })
+})
+
+describe('queries.publicCompResults for the public page', () => {
+  it('test_publicCompResults_reads_a_key_that_arrives_after_mount_and_needs_no_sign_in', async () => {
+    api.getCompResults.mockResolvedValue({ results: [] })
+    let key = ''
+    const q = queries.publicCompResults(() => 7, () => key, () => 32)
+    expect(q.enabled.value).toBe(true)
+    key = 'abc'
+    await q.queryFn()
+    expect(api.getCompResults).toHaveBeenCalledWith({ compid: 7, point_entry_key: 'abc', stage: 32 }, '/compkey')
+  })
+})

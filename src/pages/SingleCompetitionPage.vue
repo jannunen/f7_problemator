@@ -50,6 +50,7 @@
 import { useI18n } from 'vue-i18n'
 import { useQuery } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
+import { refetchWhileStaged } from '@helpers/compStages.js'
 import { computed } from 'vue'
 import CompetitionRegisterInfo from '@components/comps/CompetitionRegisterInfo.vue'
 import CompetitionEntry from '@components/comps/CompetitionEntry.vue'
@@ -61,7 +62,8 @@ const props = defineProps({
 })
 const { t } = useI18n()
 const climberStore = useClimberStore()
-const { data: comp, isPending, isError, refetch } = useQuery(queries.competition(() => props.compid))
+// A competition with stages is polled (refetchWhileStaged); any other is not.
+const { data: comp, isPending, isError, refetch } = useQuery({ ...queries.competition(() => props.compid), refetchInterval: refetchWhileStaged })
 const climber = computed(() => climberStore.climber)
 const notFound = computed(() => comp.value?.error === true)
 

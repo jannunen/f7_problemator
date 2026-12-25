@@ -119,4 +119,53 @@ describe('createLadderSync', () => {
     await sync.flush(4)
     expect(save).not.toHaveBeenCalled()
   })
+
+  it('drop forgets a queued state and its replace, without sending; other routes keep theirs', async () => {
+    const { sync, save } = setup()
+    sync.queue(7, undo(addTry(addTry(fromServer({ zones: 1 })))).state, { replace: true })
+    sync.queue(8, addTry(fromServer({ zones: 1 })))
+    sync.drop(7)
+    expect(sync.isBusy(7)).toBe(false)
+    expect(sync.hasQueued(7)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0][0]).toBe(8)
+    sync.queue(7, addTry(fromServer({ zones: 1 })))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenLastCalledWith(7, { checkpoint: 0, attempts: 1, zone_tries: {} }, false)
+    sync.drop(99) // a route never queued: nothing happens
+  })
+
+  it('block cancels a write already chained behind the one being refused, but not one queued afterwards', async () => {
+    // block() is called from onFailed, same as a real caller (refuse() in
+    // useCheckpointLadders.js) does once a write is refused for a stage
+    // reason — so this exercises the same ordering real usage would.
+    const rejecters = []
+    let calls = 0
+    const save = vi.fn((pid, write) => {
+      calls++
+      if (calls === 1) return new Promise((_, rej) => rejecters.push(rej))
+      return Promise.resolve({ ...write })
+    })
+    let sync
+    const onFailed = vi.fn(() => sync.block(7))
+    sync = createLadderSync({ save, restoreLegacy: vi.fn(), onFailed, delay: 500 })
+    let s = addTry(fromServer({ zones: 1 }))
+    sync.queue(7, s)
+    await vi.advanceTimersByTimeAsync(500) // first sent, still pending
+    s = addTry(s)
+    sync.queue(7, s) // queued behind it
+    await vi.advanceTimersByTimeAsync(500) // its own timer also fires and chains it in, before the first settles
+    expect(save).toHaveBeenCalledTimes(1)
+    rejecters[0](new Error('refused'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onFailed).toHaveBeenCalledTimes(1) // not twice: the chained write never reaches save()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(sync.isBusy(7)).toBe(false)
+    // A write queued after block() (the climber building on the server's
+    // post-refusal state again) is unaffected.
+    sync.queue(7, addTry(fromServer({ zones: 1 })))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
 })

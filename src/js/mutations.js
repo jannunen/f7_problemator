@@ -47,6 +47,21 @@ const tickInvalidationKeys = () => [
   invalidate.publicAscents(),
 ]
 
+/**
+ * Cancels any in-flight fetch of a cached competition/public-competition
+ * payload right before a mutation patches it directly: the 45s poll
+ * (refetchWhileStaged / the entry pages' own refetchInterval) can already be
+ * in flight, built from data from before this write landed, and would
+ * otherwise resolve after the patch below and clobber it with that pre-save
+ * snapshot — visibly undoing the write until the next poll, up to 45s later.
+ * Not awaited: cancelQueries marks the in-flight fetch cancelled
+ * synchronously, before it returns, so the setQueryData call right after it
+ * is never racing that fetch's own resolution.
+ */
+const cancelInFlightCompetition = (queryKeyName, id) => {
+  queryClient.cancelQueries({ queryKey: [queryKeyName, id], exact: true })
+}
+
 // An empty map that arrived from PHP as `[]` (json_encode of an empty
 // associative array) reads back as an Array, not an Object — same guard the
 // old setMyCheckpoint*/removeMyCheckpoint Vuex mutations each made before
@@ -241,6 +256,7 @@ const patchAllTimeTicks = (updateAllTime) => {
 const patchCompetitionUserTick = (queryKeyName, compid, tick) => {
   const id = asCompId(compid)
   if (id == null) return
+  cancelInFlightCompetition(queryKeyName, id)
   queryClient.setQueryData([queryKeyName, id], (old) => {
     if (old == null || old.userticks == null) return old
     return { ...old, userticks: { ...old.userticks, [tick.problemid]: tick } }
@@ -251,6 +267,7 @@ const patchCompetitionUserTick = (queryKeyName, compid, tick) => {
 const removeCompetitionUserTick = (queryKeyName, compid, problemid) => {
   const id = asCompId(compid)
   if (id == null) return
+  cancelInFlightCompetition(queryKeyName, id)
   queryClient.setQueryData([queryKeyName, id], (old) => {
     if (old == null || old.userticks == null) return old
     const userticks = { ...old.userticks }
@@ -340,29 +357,37 @@ export const mutations = {
    */
   saveCheckpoint: () => ({
     mutationFn: (payload) => api.saveCheckpoint(payload),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => patchSavedCheckpoint(old, payload.problemid, data)),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('competition', asCompId(payload.compid))
+      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => patchSavedCheckpoint(old, payload.problemid, data))
+    },
   }),
 
   /** Same, through the public comp-key route. `payload` already carries point_entry_key (the caller attaches it). */
   publicSaveCheckpoint: () => ({
     mutationFn: (payload) => api.saveCheckpoint(payload, '/compkey'),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => patchSavedCheckpoint(old, payload.problemid, data)),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('public-competition', asCompId(payload.compid))
+      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => patchSavedCheckpoint(old, payload.problemid, data))
+    },
   }),
 
   /** Deletes a route's checkpoint row outright (the ladder's 'clear' action). */
   deleteCheckpoint: () => ({
     mutationFn: (payload) => api.deleteCheckpoint(payload),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => patchRemovedCheckpoint(old, payload.problemid)),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('competition', asCompId(payload.compid))
+      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => patchRemovedCheckpoint(old, payload.problemid))
+    },
   }),
 
   /** Same, through the public comp-key route. */
   publicDeleteCheckpoint: () => ({
     mutationFn: (payload) => api.deleteCheckpoint(payload, '/compkey'),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => patchRemovedCheckpoint(old, payload.problemid)),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('public-competition', asCompId(payload.compid))
+      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => patchRemovedCheckpoint(old, payload.problemid))
+    },
   }),
 
   /**
@@ -374,15 +399,19 @@ export const mutations = {
    */
   getPointsPerRoute: () => ({
     mutationFn: (payload) => api.getPointsPerRoute(payload),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => (old == null ? old : { ...old, points_per_route: data })),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('competition', asCompId(payload.compid))
+      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => (old == null ? old : { ...old, points_per_route: data }))
+    },
   }),
 
   /** Same, through the public comp-key route. */
   publicGetPointsPerRoute: () => ({
     mutationFn: (payload) => api.getPointsPerRoute(payload, '/compkey'),
-    onSuccess: (data, payload) =>
-      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => (old == null ? old : { ...old, points_per_route: data })),
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('public-competition', asCompId(payload.compid))
+      queryClient.setQueryData(['public-competition', asCompId(payload.compid)], (old) => (old == null ? old : { ...old, points_per_route: data }))
+    },
   }),
 
   /**
@@ -395,14 +424,16 @@ export const mutations = {
    */
   registerToComp: () => ({
     mutationFn: (payload) => api.registerToComp(payload),
-    onSuccess: (data, payload) =>
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('competition', asCompId(payload.compid))
       queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => {
         if (old == null) return old
         const row = data.participates
         return row.pivot.paid
           ? { ...old, paidregistrations: [...old.paidregistrations, row] }
           : { ...old, unpaidregistrations: [...old.unpaidregistrations, row] }
-      }),
+      })
+    },
   }),
 
   /**
@@ -413,7 +444,8 @@ export const mutations = {
    */
   unRegisterToComp: () => ({
     mutationFn: (payload) => api.unRegisterToComp(payload),
-    onSuccess: (data, payload) =>
+    onSuccess: (data, payload) => {
+      cancelInFlightCompetition('competition', asCompId(payload.compid))
       queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => {
         if (old == null) return old
         return {
@@ -421,7 +453,8 @@ export const mutations = {
           paidregistrations: old.paidregistrations.filter((x) => x.id != payload.contenderid && x.pivot.serieid != payload.category),
           unpaidregistrations: old.unpaidregistrations.filter((x) => x.id != payload.contenderid && x.pivot.serieid != payload.category),
         }
-      }),
+      })
+    },
   }),
 
   /**
@@ -451,6 +484,15 @@ export const mutations = {
   /** A judge records one checkpoint for a contender. */
   addCheckpointJudging: () => ({
     mutationFn: (payload) => api.addCheckpointAscent(payload),
+  }),
+
+  /**
+   * A judge deletes a contender's ascent through the stage-gated
+   * DELETE /competitions/{comp}/ascents/{tick}. No cache work, like
+   * addCheckpointJudging: the judging sheet refetches its own list.
+   */
+  removeJudgeAscent: () => ({
+    mutationFn: (payload) => api.removeJudgeAscent(payload),
   }),
 
   /**

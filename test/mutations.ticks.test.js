@@ -14,6 +14,7 @@ vi.mock('@js/queryClient', () => ({
   queryClient: {
     setQueryData: vi.fn(),
     invalidateQueries: vi.fn(),
+    cancelQueries: vi.fn().mockResolvedValue(undefined),
   },
 }))
 
@@ -45,6 +46,7 @@ beforeEach(() => {
   api.requestSync.mockReset()
   queryClient.setQueryData.mockReset()
   queryClient.invalidateQueries.mockReset()
+  queryClient.cancelQueries.mockReset().mockResolvedValue(undefined)
   rankingsStoreMock.fetchRankings.mockReset()
   useClimberStore(pinia).setFromProfile(null)
   useGymStore(pinia).setGymid(42)
@@ -61,6 +63,17 @@ const patchedFor = (keyName, old) => {
   if (call == null) return undefined
   const [, updater] = call
   return updater(old)
+}
+
+// The 45s competition poll can already be in flight with a pre-save
+// snapshot; without cancelling it first, its stale response can resolve
+// after this patch and silently clobber it until the next poll.
+const expectCancelledBeforePatch = (queryKey) => {
+  expect(queryClient.cancelQueries).toHaveBeenCalledWith({ queryKey, exact: true })
+  const cancelOrder = queryClient.cancelQueries.mock.invocationCallOrder.at(-1)
+  const patchCallIndex = queryClient.setQueryData.mock.calls.findIndex(([key]) => key[0] === queryKey[0])
+  const patchOrder = queryClient.setQueryData.mock.invocationCallOrder[patchCallIndex]
+  expect(cancelOrder).toBeLessThan(patchOrder)
 }
 
 describe('mutations.saveTick', () => {
@@ -150,6 +163,13 @@ describe('mutations.saveTick', () => {
     expect(next.userticks).toEqual({ 9: { id: 2 }, 5: tick })
   })
 
+  it('cancels the competition query before patching its userticks, so an in-flight 45s poll cannot clobber the tick', () => {
+    const tick = { id: 1, problemid: 5 }
+    mutations.saveTick().onSuccess({ problem: { id: 5 }, tick }, { ticktype: 'tick', compid: 7 })
+
+    expectCancelledBeforePatch(['competition', 7])
+  })
+
   it('does not patch any competition cache when there is no compid', () => {
     mutations.saveTick().onSuccess({ problem: { id: 5 }, tick: { id: 1, problemid: 5 } }, { ticktype: 'tick' })
 
@@ -202,6 +222,13 @@ describe('mutations.publicSaveTick', () => {
     expect(callFor('competition')).toBeUndefined()
     const [key] = callFor('public-competition')
     expect(key).toEqual(['public-competition', 7])
+  })
+
+  it('cancels the public-competition query before patching its userticks', () => {
+    const tick = { id: 1, problemid: 5 }
+    mutations.publicSaveTick().onSuccess({ problem: { id: 5 }, tick }, { ticktype: 'tick', compid: 7 })
+
+    expectCancelledBeforePatch(['public-competition', 7])
   })
 
   it('calls fetchRankings', () => {
@@ -284,6 +311,12 @@ describe('mutations.deleteTickByProblem', () => {
     expect(next.userticks).toEqual({ 9: { id: 2 } })
   })
 
+  it('cancels the competition query before patching its userticks', () => {
+    mutations.deleteTickByProblem().onSuccess({ message: 'ok' }, { problemid: 5, compid: 7 })
+
+    expectCancelledBeforePatch(['competition', 7])
+  })
+
   // The old deleteTickByProblem action never called useRankingsStore's
   // fetchRankings (unlike saveTick) — preserved as-is.
   it('does not call fetchRankings, matching the old action', () => {
@@ -328,6 +361,12 @@ describe('mutations.publicDeleteTickByProblem', () => {
     mutations.publicDeleteTickByProblem().onSuccess({ message: 'ok' }, { problemid: 5, compid: 7 })
 
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled()
+  })
+
+  it('cancels the public-competition query before patching its userticks', () => {
+    mutations.publicDeleteTickByProblem().onSuccess({ message: 'ok' }, { problemid: 5, compid: 7 })
+
+    expectCancelledBeforePatch(['public-competition', 7])
   })
 })
 

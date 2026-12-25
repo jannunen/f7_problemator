@@ -814,25 +814,35 @@ describe.each([['CompetitionEntry', CompetitionEntry], ['PublicCompetitionEntry'
       { id: 11, name: 'Final', scoring_type: 'fixed_points_best_n', effective_type: 'fixed_points_best_n' },
     ],
   })
+  // A staged comp lists one stage's routes at a time (useCompStage), so each
+  // stage is rendered on its own through current_stage_id.
+  const inStage = (comp, stageId) => ({ ...comp, current_stage_id: stageId })
   it('shows the fixed-points badge only on the Final route', async () => {
-    const html = await render(Component, mixedComp())
-    expect(count(html, 'data-stub="f7-stepper"')).toBe(2)
-    expect(html).toContain('>250<')
-    expect(html).not.toContain('>100<')
+    const final = await render(Component, inStage(mixedComp(), 11))
+    expect(count(final, 'data-stub="f7-stepper"')).toBe(1)
+    expect(final).toContain('>250<')
+    const qualifying = await render(Component, inStage(mixedComp(), 10))
+    expect(count(qualifying, 'data-stub="f7-stepper"')).toBe(1)
+    expect(qualifying).not.toContain('>100<')
   })
   it('switching a route to the other stage changes its entry form', async () => {
     const comp = mixedComp('fixed_points_best_n', [
       { id: 10, name: 'Qualifying', scoring_type: null, effective_type: 'fixed_points_best_n' },
       { id: 11, name: 'Final', scoring_type: 'checkpoint_points', effective_type: 'checkpoint_points' },
     ])
-    const html = await render(Component, comp)
-    expect(count(html, 'data-test="ladder"')).toBe(1)
-    expect(count(html, 'data-stub="f7-stepper"')).toBe(1)
+    const final = await render(Component, inStage(comp, 11))
+    expect(count(final, 'data-test="ladder"')).toBe(1)
+    expect(count(final, 'data-stub="f7-stepper"')).toBe(0)
+    const qualifying = await render(Component, inStage(comp, 10))
+    expect(count(qualifying, 'data-test="ladder"')).toBe(0)
+    expect(count(qualifying, 'data-stub="f7-stepper"')).toBe(1)
   })
   it('without effective_type the comp type applies to every route (unmixed unchanged)', async () => {
     const comp = { ...mixedComp(), stages: [{ id: 10, name: 'Q' }, { id: 11, name: 'F' }] }
-    const html = await render(Component, comp)
-    expect(count(html, 'data-stub="f7-stepper"')).toBe(2)
-    expect(html).not.toContain('>250<')
+    for (const stageId of [10, 11]) {
+      const html = await render(Component, inStage(comp, stageId))
+      expect(count(html, 'data-stub="f7-stepper"')).toBe(1)
+      expect(html).not.toContain('>250<')
+    }
   })
 })
