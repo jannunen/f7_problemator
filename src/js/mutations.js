@@ -5,6 +5,9 @@ import { useGymStore } from '@js/stores/gym.store.js'
 import { useRankingsStore } from '@js/stores/rankings.store.js'
 import { pinia } from '@js/stores/index.js'
 import { asCompId, invalidate } from '@js/queryKeyNames'
+import { f7 } from 'framework7-vue'
+import dayjs from 'dayjs'
+import { compsRunningAt, promptForRunningComps, promptTranslator } from '@js/helpers/compTickPrompt.js'
 
 /**
  * Every server write the app makes through TanStack Query, in one place.
@@ -174,6 +177,34 @@ const withPointEntryKey = (payload) => {
  * semantics, a plain replace, not a merge — and upserts it when not already
  * cached, matching deleteProject's own patchGymProblems use just above.
  */
+/**
+ * After a plain send (not a try, not from a comp page): if the climber is
+ * registered for a comp whose tick window contains the tick's time, offer to
+ * open it. Reads only the CACHED competitions list (no fetch: no cache, no
+ * prompt) and can never fail the mutation.
+ */
+const offerRunningComps = (payload) => {
+  try {
+    const climberId = useClimberStore(pinia).climber?.id
+    const cached = queryClient.getQueryData(invalidate.competitions())
+    if (climberId == null || !cached) return
+    const when = payload.created ? dayjs(payload.created) : dayjs()
+    const comps = compsRunningAt(cached, climberId, when)
+    if (!comps.length) return
+    setTimeout(() => {
+      promptForRunningComps({
+        comps,
+        t: promptTranslator,
+        f7,
+        navigate: (url) => f7.views.main.router.navigate(url),
+        currentPath: f7.views.main.router.currentRoute?.url || '',
+      })
+    }, 400)
+  } catch (e) {
+    console.warn('comp tick prompt skipped', e)
+  }
+}
+
 const patchTickedProblem = (problem) => {
   if (problem == null) return
   patchGymProblems((problems) => {
@@ -578,6 +609,7 @@ export const mutations = {
       }
       useRankingsStore(pinia).fetchRankings()
       invalidateKeys(tickInvalidationKeys())
+      if (payload.ticktype === 'tick' && !payload.compid) offerRunningComps(payload)
     },
   }),
 

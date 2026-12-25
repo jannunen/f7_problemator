@@ -28,6 +28,7 @@ Framework7.use(Framework7Vue);
 import App from '../app.vue';
 import messages from './i18n/messages'
 import { createI18n } from 'vue-i18n'
+import { setPromptTranslator } from './helpers/compTickPrompt.js'
 import { jwtInterceptor, setLogoutHandler, setTokenRefreshHandler } from '@js/helpers';
 
 // enable interceptors for http requests
@@ -79,6 +80,7 @@ const i18n = createI18n({
   messages, // set locale messages
 })
 app.use(i18n);
+setPromptTranslator((...a) => i18n.global.t(...a))
 
 // Mount Vue App
 // Last net: errors outside a component's render, and unhandled promise
