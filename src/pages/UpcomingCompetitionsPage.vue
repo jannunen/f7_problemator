@@ -20,6 +20,10 @@
       </div>
       <p v-if="shortQuery" class="cl-hint" data-test="comp-search-hint">{{ t('comps.search_min_hint') }}</p>
 
+      <!-- The climber's own competitions with friends. They are never in the
+           public list below, so this is where they come back to them. -->
+      <my-casual-comps v-if="!searching" :now="nowUTC" />
+
       <div v-if="isError" class="p-banner p-banner--error cl-error" role="alert" data-test="comp-list-error">
         <span class="material-icons p-banner__icon" aria-hidden="true">error_outline</span>
         <div class="p-banner__content">{{ searching ? t('comps.search_failed') : t('comps.load_failed') }}</div>
@@ -107,6 +111,7 @@ import { compListing } from '../js/helpers/compListing'
 import { canSearch, contactVenue, isHidden, useDebouncedValue } from '../js/helpers/compSearch'
 import { useQuery } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
+import MyCasualComps from '@components/comps/MyCasualComps.vue'
 const { t } = useI18n()
 const nowUTC = ref(dayjs().utc())
 const clock = setInterval(() => nowUTC.value = dayjs().utc(),1000*30)

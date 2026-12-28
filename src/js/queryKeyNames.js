@@ -52,6 +52,7 @@ export const invalidate = {
   gyms: () => ['gyms'],
   badges: () => ['badges'],
   competitions: () => ['competitions'],
+  casualComps: () => ['casual-comps'],
   feed: () => ['feed'],
   newProblems: () => ['new-problems'],
   publicAscents: (problemId) => (problemId ? ['public-ascents', problemId] : ['public-ascents']),

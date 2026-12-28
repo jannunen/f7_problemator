@@ -6,6 +6,11 @@
       <span class="p-nav-item__label comp-row__label">{{ t('comps.upcoming_competitions') }}</span>
       <span v-if="upcomingCount > 0" class="comp-badge comp-badge--red">{{ upcomingCount }}</span>
     </a>
+    <a href="/competitions/upcoming" class="p-nav-item" data-test="casual-comps-row">
+      <span class="material-icons p-nav-item__icon">groups</span>
+      <span class="p-nav-item__label">{{ t('casual.section_title') }}</span>
+      <span v-if="casualCount > 0" class="comp-badge comp-badge--red">{{ casualCount }}</span>
+    </a>
     <a href="/competitions/past" class="p-nav-item">
       <span class="material-icons p-nav-item__icon">history</span>
       <span class="p-nav-item__label">{{ t('comps.past_competitions') }}</span>
@@ -19,6 +24,7 @@ import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { queries } from '@js/queryKeys.js'
 import api from '@js/api'
+import { casualStatus } from '@helpers/casualComps.js'
 
 const { t } = useI18n()
 const { data: comps } = useQuery({
@@ -27,6 +33,9 @@ const { data: comps } = useQuery({
 })
 const upcomingCount = computed(() => comps.value?.upcoming.length || 0)
 const pastCount = computed(() => comps.value?.past.length || 0)
+// Friends' competitions still to come or on now: they never show in the counts above.
+const { data: casual } = useQuery(queries.casualComps())
+const casualCount = computed(() => (casual.value?.comps ?? []).filter((c) => casualStatus(c) !== 'ended').length)
 </script>
 <style scoped>
 .comp-badge {

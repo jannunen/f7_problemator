@@ -308,6 +308,28 @@ const api = {
     const ret = await axios.get(endpoint+"/competitions/upcoming",payload)
     return ret.data
   },
+  /** The climber's own casual competitions: made, joined or invited to; and whether they may make another. */
+  async getMyCasualComps() {
+    const ret = await axios.get(endpoint+"/competitions/casual")
+    return ret.data
+  },
+  /** People the climber follows or is followed by: who they can invite. */
+  async getCasualInvitable() {
+    const ret = await axios.get(endpoint+"/competitions/casual/invitable")
+    return ret.data
+  },
+  async createCasualComp(payload) {
+    const ret = await axios.post(endpoint+"/competitions/casual",payload)
+    return ret.data
+  },
+  async joinCasualComp(compid) {
+    const ret = await axios.post(endpoint+"/competitions/"+compid+"/casual-join")
+    return ret.data
+  },
+  async addCasualInvites({ compid, invitees }) {
+    const ret = await axios.post(endpoint+"/competitions/"+compid+"/casual-invites",{ invitees })
+    return ret.data
+  },
   async searchCompetitions(q) {
     const ret = await axios.get(endpoint+"/competitions/search", { params: { q } })
     return ret.data

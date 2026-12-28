@@ -119,6 +119,26 @@ export const queries = {
   }),
 
   /**
+   * The climber's own casual competitions (made, joined or invited to), plus
+   * `can_create` / `next_create_at` for the one-a-month limit. Casual
+   * competitions never appear in the public lists above, so this is the only
+   * way back to one without its link.
+   */
+  casualComps: () => ({
+    queryKey: key('casual-comps'),
+    queryFn: () => api.getMyCasualComps(),
+    enabled: isAuthenticated,
+  }),
+
+  /** Who the climber can invite: the people they follow and their followers. */
+  casualInvitable: () => ({
+    queryKey: key('casual-invitable'),
+    queryFn: () => api.getCasualInvitable(),
+    enabled: isAuthenticated,
+    staleTime: 5 * 60 * 1000,
+  }),
+
+  /**
    * Competitions matching a name, hidden ones included. Only runs for a
    * query the backend will accept (3+ characters); short-lived because a
    * competition can be hidden or opened between searches.

@@ -14,6 +14,7 @@ import ShowRankingTop10Page from '../pages/ShowRankingTop10Page.vue';
 import PastCompetitionsPage from '../pages/PastCompetitionsPage.vue';
 import OngoingCompetitionsPage from '../pages/OngoingCompetitionsPage.vue';
 import SingleCompetitionPage from '../pages/SingleCompetitionPage.vue';
+import CreateCasualCompPage from '../pages/CreateCasualCompPage.vue';
 import PublicSingleCompetitionPage from '../pages/PublicSingleCompetitionPage.vue';
 import SprayWallPage from '../pages/SprayWallPage.vue';
 import SprayWallCreatorPage from '../pages/SprayWallCreatorPage.vue';
@@ -89,6 +90,11 @@ const routes = [
     path: '/competitions/ongoing',
     component: OngoingCompetitionsPage,
     //beforeEnter: authGuard,
+  },
+  // Before /competitions/:compid, which would otherwise take "casual" for an id.
+  {
+    path: '/competitions/casual/new',
+    component: CreateCasualCompPage,
   },
   {
     path: '/competitions/:compid/judging',

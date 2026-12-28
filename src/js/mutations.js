@@ -437,6 +437,37 @@ export const mutations = {
   }),
 
   /**
+   * Make a casual competition. The response is the new competition; the
+   * climber's list gains it and the one-a-month limit starts counting.
+   */
+  createCasualComp: () => ({
+    mutationFn: (payload) => api.createCasualComp(payload),
+    onSuccess: () => invalidateKeys([invalidate.casualComps()]),
+  }),
+
+  /**
+   * Join a casual competition (`compid`). Its page decides what to show from
+   * `participates`, so the competition is refetched rather than patched, and
+   * so are the climber's list and the leaderboard they now appear on.
+   */
+  joinCasualComp: () => ({
+    mutationFn: (compid) => api.joinCasualComp(compid),
+    onSuccess: (data, compid) => invalidateKeys([
+      ['competition', asCompId(compid)],
+      ['comp-results', asCompId(compid)],
+      invalidate.casualComps(),
+    ]),
+  }),
+
+  /** The creator invites more people: `{compid, invitees}`. */
+  addCasualInvites: () => ({
+    mutationFn: (payload) => api.addCasualInvites(payload),
+    onSuccess: (data, payload) => {
+      queryClient.setQueryData(['competition', asCompId(payload.compid)], (old) => (old == null ? old : { ...old, invitee_ids: data.invitee_ids }))
+    },
+  }),
+
+  /**
    * Leave a competition category. `payload` is `{compid, category,
    * contenderid}` — unlike registerToComp, the old `removeParticipation`
    * commit filtered straight off the payload, not the response, and this

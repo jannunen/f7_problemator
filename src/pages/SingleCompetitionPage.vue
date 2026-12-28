@@ -12,6 +12,11 @@
         <div class="p-banner__content">{{ t('comps.not_found') }}</div>
       </div>
     </f7-block>
+    <!-- Made by a climber for their friends: scored from ordinary ticks, so
+         there is no category to pick and no score sheet, only who is in. -->
+    <f7-block v-else-if="isCasualComp(comp)">
+      <casual-comp-view :comp="comp" />
+    </f7-block>
     <f7-block v-else-if="comp != null">
       <!-- Once, for both views below: a judge sees it whether or not they
            are also competing. -->
@@ -54,6 +59,8 @@ import { refetchWhileStaged } from '@helpers/compStages.js'
 import { computed } from 'vue'
 import CompetitionRegisterInfo from '@components/comps/CompetitionRegisterInfo.vue'
 import CompetitionEntry from '@components/comps/CompetitionEntry.vue'
+import CasualCompView from '@components/comps/CasualCompView.vue'
+import { isCasualComp } from '@helpers/casualComps.js'
 import { useClimberStore } from '@js/stores/climber.store.js'
 
 const props = defineProps({
