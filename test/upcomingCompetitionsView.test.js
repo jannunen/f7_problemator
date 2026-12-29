@@ -40,9 +40,10 @@ const comp = (over = {}) => ({
   ...over,
 })
 
-const render = async (upcoming, locale = 'en') => {
+const render = async (upcoming, locale = 'en', { casualComps } = {}) => {
   queryClient.clear()
   if (upcoming) queryClient.setQueryData(['competitions'], { upcoming, ongoing: [], past: [] })
+  if (casualComps) queryClient.setQueryData(['casual-comps'], casualComps)
   const app = createSSRApp({ render: () => h(UpcomingCompetitionsPage) })
   app.use(VueQueryPlugin, { queryClient })
   app.use(createI18n({ legacy: false, locale, fallbackLocale: 'en', messages: { en, fi } }))
@@ -131,5 +132,41 @@ describe('UpcomingCompetitionsPage', () => {
     const html = await render([comp({ participates: { id: 9 } })], 'fi')
     expect(html).toContain('Olet ilmoittautunut!')
     expect(html).toContain('Ilmoittautuminen päättyy')
+  })
+})
+
+describe('UpcomingCompetitionsPage: gym/friends filter', () => {
+  const casualComps = (comps = []) => ({ comps, can_create: true, next_create_at: null })
+
+  it('defaults to the gym comps filter: the gym list shows, the friends section does not', async () => {
+    const html = await render([comp({ id: 4217, name: 'Autumn Boulder Jam' })], 'en', {
+      casualComps: casualComps([{ id: 1, name: 'Weekend Send-off', participant_count: 2, gyms: [], timespan_start: at(-1), timespan_end: at(1) }]),
+    })
+
+    expect(html).toContain('data-test="comp-list-item"')
+    expect(html).not.toContain('data-test="casual-item"')
+    expect(html).not.toContain('Weekend Send-off')
+  })
+
+  it('shows two filter buttons, "Gym comps" active by default', async () => {
+    const html = await render([comp()])
+
+    expect(html).toContain('data-test="comp-filter-gym"')
+    expect(html).toContain('data-test="comp-filter-friends"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-test="comp-filter-gym"/)
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-test="comp-filter-friends"/)
+    expect(html).toContain('Gym comps')
+    expect(html).toContain('Friend competitions')
+  })
+
+  it('the search box only shows in the gym comps filter', async () => {
+    const html = await render([comp()])
+    expect(html).toContain('data-test="comp-search"')
+  })
+
+  it('filter labels are translated', async () => {
+    const html = await render([comp()], 'fi')
+    expect(html).toContain('Salin kilpailut')
+    expect(html).toContain('Kaverikilpailut')
   })
 })
