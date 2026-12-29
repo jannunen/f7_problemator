@@ -61,6 +61,12 @@ export function casualRelation(comp) {
 
 const isWholePositive = (value) => /^\d+$/.test(String(value).trim()) && Number(value) >= 1
 
+/** A flash bonus the backend accepts: 1.0-3.0, at most one decimal. */
+const isFlashMultiplier = (value) => /^\d(\.\d)?$/.test(value) && Number(value) >= 1 && Number(value) <= 3
+
+/** Best N tops the backend accepts: a whole number 1-100. */
+const isBestN = (value) => isWholePositive(value) && Number(value) <= 100
+
 /**
  * The create request from the form, or the reasons it can't be sent yet.
  * Returns `{ payload, errors }`: `payload` is null whenever `errors` is not
@@ -68,8 +74,11 @@ const isWholePositive = (value) => /^\d+$/.test(String(value).trim()) && Number(
  *
  * `start` and `end` are the form's local 'YYYY-MM-DDTHH:mm' values; they go
  * out in UTC, which is what the backend compares ticks against.
+ *
+ * `grades` (`[{ id, score }]`) is only used to check that the lowest grade of
+ * the range is not harder than the highest; the backend checks it too.
  */
-export function buildCasualCompRequest(form) {
+export function buildCasualCompRequest(form, grades = []) {
   const errors = []
   const name = (form.name ?? '').trim()
   if (!name) errors.push('name_required')
@@ -87,6 +96,21 @@ export function buildCasualCompRequest(form) {
   const threshold = String(form.threshold ?? '').trim()
   if (mostClimbs && threshold !== '' && !isWholePositive(threshold)) errors.push('threshold_invalid')
 
+  const gradeMin = form.gradeMin ?? null
+  const gradeMax = form.gradeMax ?? null
+  const scoreOf = (id) => grades.find((g) => Number(g.id) === Number(id))?.score
+  if (gradeMin != null && gradeMax != null) {
+    const low = scoreOf(gradeMin)
+    const high = scoreOf(gradeMax)
+    if (low != null && high != null && Number(low) > Number(high)) errors.push('grade_range_invalid')
+  }
+
+  const byGrade = form.scoring === 'grade_points'
+  const flashMultiplier = String(form.flashMultiplier ?? '').trim()
+  const bestN = String(form.bestN ?? '').trim()
+  if (byGrade && !isFlashMultiplier(flashMultiplier)) errors.push('flash_multiplier_invalid')
+  if (byGrade && !form.everyTop && !isBestN(bestN)) errors.push('best_n_invalid')
+
   if (errors.length) return { payload: null, errors }
 
   const payload = {
@@ -95,12 +119,19 @@ export function buildCasualCompRequest(form) {
     timespan_start: start.utc().format(SERVER_FORMAT),
     timespan_end: end.utc().format(SERVER_FORMAT),
     join_mode: form.joinMode,
-    scoring_type: mostClimbs ? 'elcap' : 'existing',
+    scoring_type: mostClimbs ? 'elcap' : byGrade ? 'grade_points' : 'existing',
   }
   if (mostClimbs) {
     payload.elcap_mode = form.elcapMode === 'day' ? 'day' : 'window'
     if (threshold !== '') payload.threshold = Number(threshold)
   }
+  if (byGrade) {
+    payload.flash_multiplier = Number(flashMultiplier)
+    // null means every top counts; the key is always sent so the backend does not fall back to 10.
+    payload.best_n = form.everyTop ? null : Number(bestN)
+  }
+  if (gradeMin != null) payload.grade_min_id = gradeMin
+  if (gradeMax != null) payload.grade_max_id = gradeMax
   if (invitees.length) payload.invitees = invitees
   return { payload, errors: [] }
 }
@@ -126,15 +157,41 @@ export function casualJoinState(comp) {
 }
 
 /**
- * How the competition is scored, as a message key, plus the minimum number of
- * routes a climber needs to be ranked (most-climbs scoring only), or null.
+ * How the competition is scored, as a message key, plus its settings:
+ * `threshold`, the minimum number of routes a climber needs to be ranked
+ * (most-climbs scoring only); `flashMultiplier` and `bestN` (points by grade
+ * only; `bestN` null means every top counts). Settings a format lacks are null.
  */
 export function scoringSummary(comp) {
-  if (comp.tyyppi !== 'elcap') return { key: 'casual.scoring_points_explained', threshold: null }
+  if (comp.tyyppi === 'grade_points') {
+    const bestN = comp.best_n ?? null
+    return {
+      key: bestN == null ? 'casual.scoring_grade_every_explained' : 'casual.scoring_grade_explained',
+      threshold: null,
+      flashMultiplier: Number(comp.flash_multiplier ?? 1.2),
+      bestN,
+    }
+  }
+  if (comp.tyyppi !== 'elcap') return { key: 'casual.scoring_points_explained', threshold: null, flashMultiplier: null, bestN: null }
   const threshold = comp.pointsharing != null && comp.pointsharing !== '' ? Number(comp.pointsharing) : null
   const key = comp.elcap_mode === 'day' ? 'casual.scoring_best_day_explained' : 'casual.scoring_most_explained'
-  return { key, threshold }
+  return { key, threshold, flashMultiplier: null, bestN: null }
 }
+
+/**
+ * The competition's grade range as a message key and its grade names, or null
+ * when every grade counts.
+ */
+export function gradeRangeLabel(comp) {
+  const min = comp.grade_min?.name ?? null
+  const max = comp.grade_max?.name ?? null
+  if (min == null && max == null) return null
+  const key = min != null && max != null ? 'casual.grade_range_between' : min != null ? 'casual.grade_range_from' : 'casual.grade_range_up_to'
+  return { key, params: { min, max } }
+}
+
+/** Whether logging the right number of tries matters (it decides flashes). */
+export const usesTries = (comp) => comp.tyyppi === 'grade_points'
 
 const pointsName = (row) => {
   if (row.climber?.etunimi != null) return `${row.climber.etunimi} ${row.climber.sukunimi ?? ''}`.trim()

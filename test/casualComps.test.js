@@ -11,6 +11,8 @@ import {
   scoringSummary,
   leaderboardRows,
   isCasualComp,
+  gradeRangeLabel,
+  usesTries,
 } from '../src/js/helpers/casualComps.js'
 
 dayjs.extend(utc)
@@ -124,6 +126,62 @@ describe('buildCasualCompRequest', () => {
   it('needs both dates', () => {
     expect(buildCasualCompRequest(form({ start: '' })).errors).toEqual(['dates_required'])
   })
+
+  const byGrade = (over = {}) => form({ scoring: 'grade_points', flashMultiplier: '1.2', bestN: '10', everyTop: false, ...over })
+
+  it('builds a points-by-grade request with its settings', () => {
+    const { payload, errors } = buildCasualCompRequest(byGrade({ flashMultiplier: '1.5', bestN: '5' }))
+    expect(errors).toEqual([])
+    expect(payload).toMatchObject({ scoring_type: 'grade_points', flash_multiplier: 1.5, best_n: 5 })
+    expect(payload).not.toHaveProperty('elcap_mode')
+  })
+
+  it('sends best_n null for every top', () => {
+    const { payload } = buildCasualCompRequest(byGrade({ everyTop: true, bestN: 'nonsense' }))
+    expect('best_n' in payload).toBe(true)
+    expect(payload.best_n).toBeNull()
+  })
+
+  it('sends the grade range for any format', () => {
+    expect(buildCasualCompRequest(form({ scoring: 'elcap', gradeMin: 3, gradeMax: 5 })).payload).toMatchObject({ grade_min_id: 3, grade_max_id: 5 })
+    expect(buildCasualCompRequest(byGrade({ gradeMax: 5 })).payload).toMatchObject({ grade_max_id: 5 })
+    const none = buildCasualCompRequest(form({ scoring: 'elcap', gradeMin: null, gradeMax: null })).payload
+    expect(none).not.toHaveProperty('grade_min_id')
+    expect(none).not.toHaveProperty('grade_max_id')
+  })
+
+  it('refuses a range whose lowest is harder', () => {
+    const grades = [{ id: 3, score: 700 }, { id: 5, score: 400 }]
+    const { payload, errors } = buildCasualCompRequest(form({ gradeMin: 3, gradeMax: 5 }), grades)
+    expect(payload).toBeNull()
+    expect(errors).toEqual(['grade_range_invalid'])
+    expect(buildCasualCompRequest(form({ gradeMin: 5, gradeMax: 3 }), grades).errors).toEqual([])
+    expect(buildCasualCompRequest(form({ gradeMin: 3, gradeMax: 3 }), grades).errors).toEqual([])
+  })
+
+  it('checks the flash bonus and best N only for points by grade', () => {
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '3.5' })).errors).toEqual(['flash_multiplier_invalid'])
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '1.25' })).errors).toEqual(['flash_multiplier_invalid'])
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '0.9' })).errors).toEqual(['flash_multiplier_invalid'])
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '' })).errors).toEqual(['flash_multiplier_invalid'])
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '3' })).errors).toEqual([])
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '1.0' })).errors).toEqual([])
+    expect(buildCasualCompRequest(byGrade({ bestN: '0' })).errors).toEqual(['best_n_invalid'])
+    expect(buildCasualCompRequest(byGrade({ bestN: '101' })).errors).toEqual(['best_n_invalid'])
+    expect(buildCasualCompRequest(byGrade({ bestN: '2.5' })).errors).toEqual(['best_n_invalid'])
+    expect(buildCasualCompRequest(byGrade({ bestN: '100' })).errors).toEqual([])
+
+    const points = buildCasualCompRequest(form({ scoring: 'existing', flashMultiplier: '3.5', bestN: '0' }))
+    expect(points.errors).toEqual([])
+    expect(points.payload).not.toHaveProperty('flash_multiplier')
+    expect(points.payload).not.toHaveProperty('best_n')
+  })
+
+  it('lists the new problems after the old ones', () => {
+    const grades = [{ id: 3, score: 700 }, { id: 5, score: 400 }]
+    const { errors } = buildCasualCompRequest(byGrade({ name: '', gradeMin: 3, gradeMax: 5, flashMultiplier: '9', bestN: '0' }), grades)
+    expect(errors).toEqual(['name_required', 'grade_range_invalid', 'flash_multiplier_invalid', 'best_n_invalid'])
+  })
 })
 
 describe('casualCreateError', () => {
@@ -150,9 +208,43 @@ describe('casualJoinState', () => {
 
 describe('scoringSummary', () => {
   it('picks the explanation and keeps the threshold', () => {
-    expect(scoringSummary(comp({ tyyppi: 'variable_points' }))).toEqual({ key: 'casual.scoring_points_explained', threshold: null })
-    expect(scoringSummary(comp({ tyyppi: 'elcap', elcap_mode: 'window', pointsharing: null }))).toEqual({ key: 'casual.scoring_most_explained', threshold: null })
-    expect(scoringSummary(comp({ tyyppi: 'elcap', elcap_mode: 'day', pointsharing: '15' }))).toEqual({ key: 'casual.scoring_best_day_explained', threshold: 15 })
+    expect(scoringSummary(comp({ tyyppi: 'variable_points' }))).toEqual({ key: 'casual.scoring_points_explained', threshold: null, flashMultiplier: null, bestN: null })
+    expect(scoringSummary(comp({ tyyppi: 'elcap', elcap_mode: 'window', pointsharing: null }))).toEqual({ key: 'casual.scoring_most_explained', threshold: null, flashMultiplier: null, bestN: null })
+    expect(scoringSummary(comp({ tyyppi: 'elcap', elcap_mode: 'day', pointsharing: '15' }))).toEqual({ key: 'casual.scoring_best_day_explained', threshold: 15, flashMultiplier: null, bestN: null })
+  })
+
+  it('summarises points by grade', () => {
+    expect(scoringSummary(comp({ tyyppi: 'grade_points', flash_multiplier: 1.5, best_n: 5 }))).toEqual({
+      key: 'casual.scoring_grade_explained', threshold: null, flashMultiplier: 1.5, bestN: 5,
+    })
+    expect(scoringSummary(comp({ tyyppi: 'grade_points', flash_multiplier: 1.2, best_n: null }))).toEqual({
+      key: 'casual.scoring_grade_every_explained', threshold: null, flashMultiplier: 1.2, bestN: null,
+    })
+    expect(scoringSummary(comp({ tyyppi: 'grade_points' })).flashMultiplier).toBe(1.2)
+  })
+})
+
+describe('gradeRangeLabel', () => {
+  it('labels a grade range', () => {
+    expect(gradeRangeLabel(comp({ grade_min: { id: 1, name: '6a' }, grade_max: { id: 2, name: '7a' } }))).toEqual({
+      key: 'casual.grade_range_between', params: { min: '6a', max: '7a' },
+    })
+    expect(gradeRangeLabel(comp({ grade_min: { id: 1, name: '6a' }, grade_max: null }))).toEqual({
+      key: 'casual.grade_range_from', params: { min: '6a', max: null },
+    })
+    expect(gradeRangeLabel(comp({ grade_max: { id: 2, name: '7a' } }))).toEqual({
+      key: 'casual.grade_range_up_to', params: { min: null, max: '7a' },
+    })
+    expect(gradeRangeLabel(comp({ grade_min: null, grade_max: null }))).toBeNull()
+    expect(gradeRangeLabel(comp())).toBeNull()
+  })
+})
+
+describe('usesTries', () => {
+  it('is true only for points by grade', () => {
+    expect(usesTries(comp({ tyyppi: 'grade_points' }))).toBe(true)
+    expect(usesTries(comp({ tyyppi: 'variable_points' }))).toBe(false)
+    expect(usesTries(comp({ tyyppi: 'elcap' }))).toBe(false)
   })
 })
 
