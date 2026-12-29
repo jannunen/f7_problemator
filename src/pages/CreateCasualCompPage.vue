@@ -74,8 +74,31 @@
         <div class="p-toggle-group" role="radiogroup">
           <button type="button" role="radio" class="p-toggle-group__btn" :class="{ 'p-toggle-group__btn--active': form.scoring === 'existing' }" :aria-checked="form.scoring === 'existing'" @click="form.scoring = 'existing'">{{ t('casual.scoring_points') }}</button>
           <button type="button" role="radio" class="p-toggle-group__btn" :class="{ 'p-toggle-group__btn--active': form.scoring === 'elcap' }" :aria-checked="form.scoring === 'elcap'" @click="form.scoring = 'elcap'">{{ t('casual.scoring_most') }}</button>
+          <button type="button" role="radio" class="p-toggle-group__btn" :class="{ 'p-toggle-group__btn--active': form.scoring === 'grade_points' }" :aria-checked="form.scoring === 'grade_points'" @click="form.scoring = 'grade_points'">{{ t('casual.scoring_grade') }}</button>
         </div>
-        <p class="ccf__hint ccf__hint--after">{{ t(scoringExplained) }}</p>
+        <p class="ccf__hint ccf__hint--after">{{ t(scoringExplained.key, scoringExplained.params) }}</p>
+        <div v-if="form.scoring === 'grade_points'" class="ccf__row ccf__row--top">
+          <label class="ccf__field">
+            <span class="ccf__label">{{ t('casual.flash_bonus') }}</span>
+            <span class="ccf__inline">
+              <span class="ccf__affix" aria-hidden="true">×</span>
+              <input v-model="form.flashMultiplier" type="number" inputmode="decimal" min="1" max="3" step="0.1" class="p-input ccf__short" data-test="casual-flash-multiplier" />
+            </span>
+            <span v-if="has('flash_multiplier_invalid')" class="ccf__error">{{ t('casual.err_flash_multiplier_invalid') }}</span>
+          </label>
+          <div class="ccf__field">
+            <label class="ccf__label" for="ccf-best-n">{{ t('casual.best_n') }}</label>
+            <span class="ccf__inline">
+              <input id="ccf-best-n" v-model="form.bestN" type="number" inputmode="numeric" min="1" max="100" step="1" class="p-input ccf__short" :disabled="form.everyTop" data-test="casual-best-n" />
+              <span class="ccf__affix">{{ t('casual.best_n_routes') }}</span>
+            </span>
+            <label class="ccf__check">
+              <input v-model="form.everyTop" type="checkbox" data-test="casual-every-top" />
+              <span>{{ t('casual.every_top') }}</span>
+            </label>
+            <span v-if="has('best_n_invalid')" class="ccf__error">{{ t('casual.err_best_n_invalid') }}</span>
+          </div>
+        </div>
 
         <template v-if="form.scoring === 'elcap'">
           <span class="ccf__label">{{ t('casual.count_over') }}</span>
@@ -91,6 +114,27 @@
         </template>
       </fieldset>
 
+      <fieldset class="ccf__field">
+        <legend class="ccf__label">{{ t('casual.grades') }}</legend>
+        <p class="ccf__hint">{{ t('casual.grades_hint') }}</p>
+        <div class="ccf__row">
+          <label class="ccf__field">
+            <span class="ccf__sublabel">{{ t('casual.grade_min') }}</span>
+            <select v-model="form.gradeMin" class="p-select" data-test="casual-grade-min">
+              <option :value="null">{{ t('casual.grade_any') }}</option>
+              <option v-for="grade in rangeGrades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+            </select>
+          </label>
+          <label class="ccf__field">
+            <span class="ccf__sublabel">{{ t('casual.grade_max') }}</span>
+            <select v-model="form.gradeMax" class="p-select" data-test="casual-grade-max">
+              <option :value="null">{{ t('casual.grade_any') }}</option>
+              <option v-for="grade in rangeGrades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+            </select>
+          </label>
+        </div>
+        <span v-if="has('grade_range_invalid')" class="ccf__error">{{ t('casual.err_grade_range_invalid') }}</span>
+      </fieldset>
       <div v-if="create.isError.value" class="p-banner p-banner--error ccf__banner" role="alert" data-test="casual-create-error">
         <span class="material-icons p-banner__icon" aria-hidden="true">error_outline</span>
         <div class="p-banner__content">{{ t(casualCreateError(create.error.value)) }}</div>
@@ -112,6 +156,7 @@ import { queries } from '@js/queryKeys.js'
 import { mutations } from '@js/mutations.js'
 import { useGymStore } from '@js/stores/gym.store.js'
 import { toLocalTime } from '@js/helpers/component.helpers'
+import { useProfileGrades } from '@js/useProfileSlice.js'
 import { buildCasualCompRequest, casualCreateError } from '@helpers/casualComps.js'
 import CasualInvitePicker from '@components/comps/CasualInvitePicker.vue'
 
@@ -133,6 +178,13 @@ const form = reactive({
   scoring: 'existing',
   elcapMode: 'window',
   threshold: '',
+  // Points by grade: flash bonus, how many best tops count (or every top).
+  flashMultiplier: '1.2',
+  bestN: '10',
+  everyTop: false,
+  // The grade range, for every format: grade ids, null for no limit.
+  gradeMin: null,
+  gradeMax: null,
   invitees: [],
 })
 
@@ -158,15 +210,30 @@ const { data: mine } = useQuery(queries.casualComps())
 const limitDate = computed(() => (mine.value?.can_create === false && mine.value.next_create_at ? toLocalTime(mine.value.next_create_at, 'DD.MM.YYYY') : null))
 
 const scoringExplained = computed(() => {
-  if (form.scoring !== 'elcap') return 'casual.scoring_points_explained'
-  return form.elcapMode === 'day' ? 'casual.scoring_best_day_explained' : 'casual.scoring_most_explained'
+  if (form.scoring === 'grade_points') {
+    const multiplier = form.flashMultiplier === '' ? '1.2' : form.flashMultiplier
+    if (form.everyTop) return { key: 'casual.scoring_grade_every_explained', params: { multiplier } }
+    return { key: 'casual.scoring_grade_explained', params: { multiplier, n: form.bestN === '' ? '10' : form.bestN } }
+  }
+  if (form.scoring !== 'elcap') return { key: 'casual.scoring_points_explained', params: {} }
+  return { key: form.elcapMode === 'day' ? 'casual.scoring_best_day_explained' : 'casual.scoring_most_explained', params: {} }
 })
+
+// The grade scale is the same in every gym; routes with no real grade (project, score 0)
+// can't be in a range, so they are not offered. Easiest first.
+const grades = useProfileGrades(computed(() => form.gymids[0] ?? gymStore.gymid))
+const rangeGrades = computed(() =>
+  (grades.value ?? [])
+    .filter((g) => Number(g.score) > 0)
+    .map((g) => ({ id: Number(g.id), name: g.name, score: Number(g.score) }))
+    .sort((a, b) => a.score - b.score)
+)
 
 const errors = ref([])
 const has = (key) => errors.value.includes(key)
 const create = useMutation(mutations.createCasualComp())
 const submit = () => {
-  const { payload, errors: found } = buildCasualCompRequest(form)
+  const { payload, errors: found } = buildCasualCompRequest(form, rangeGrades.value)
   errors.value = found
   if (!payload) return
   create.mutate(payload, {
@@ -232,6 +299,34 @@ const submit = () => {
   color: var(--p-danger, #f87171);
 }
 .ccf__short { max-width: 8rem; }
+.ccf__row--top { align-items: start; margin-top: 0.75rem; }
+.ccf__sublabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--p-text-secondary);
+}
+.ccf__inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ccf__affix {
+  font-size: 0.92rem;
+  color: var(--p-text-secondary);
+}
+.ccf__check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-size: 0.88rem;
+  color: var(--p-text);
+}
+.ccf__check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--p-accent);
+}
 .ccf__chips {
   display: flex;
   flex-wrap: wrap;

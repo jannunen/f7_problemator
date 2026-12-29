@@ -1154,6 +1154,26 @@
     "results_failed": "Could not load the leaderboard.",
     "rank": "Position",
     "routes": "Routes",
-    "best_day": "Day"
+    "best_day": "Day",
+    "scoring_grade": "By grade",
+    "scoring_grade_explained": "Each route scores its grade's points (6a = 400, 7a = 700). A flash is worth ×{multiplier}. Only your best {n} routes count.",
+    "scoring_grade_every_explained": "Each route scores its grade's points (6a = 400, 7a = 700). A flash is worth ×{multiplier}. Every route counts.",
+    "flash_bonus": "Flash bonus",
+    "best_n": "Count your best",
+    "best_n_routes": "routes",
+    "every_top": "Every route counts",
+    "grades": "Grades",
+    "grades_hint": "Optional: only routes in this range count.",
+    "grade_min": "Lowest",
+    "grade_max": "Highest",
+    "grade_any": "Any",
+    "grade_range_between": "Routes {min} – {max}",
+    "grade_range_from": "Routes {min} and harder",
+    "grade_range_up_to": "Routes up to {max}",
+    "tries_count": "Tries count: log them when you tick.",
+    "routes_counted": "Counted",
+    "err_grade_range_invalid": "The lowest grade can't be harder than the highest.",
+    "err_flash_multiplier_invalid": "The flash bonus has to be between 1.0 and 3.0.",
+    "err_best_n_invalid": "Count 1 to 100 routes, or every route."
   }
 }

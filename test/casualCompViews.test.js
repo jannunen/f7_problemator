@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import messages from '../src/js/i18n/messages.js'
 import { useClimberStore } from '../src/js/stores/climber.store.js'
+import { useGymStore } from '../src/js/stores/gym.store.js'
 import { pinia } from '../src/js/stores/index.js'
 
 dayjs.extend(utc)
@@ -29,6 +30,7 @@ vi.mock('framework7-vue', () => ({ f7: { dialog: { confirm: vi.fn() }, notificat
 import { queryClient } from '@js/queryClient'
 const SingleCompetitionPage = (await import('../src/pages/SingleCompetitionPage.vue')).default
 const MyCasualComps = (await import('../src/components/comps/MyCasualComps.vue')).default
+const CreateCasualCompPage = (await import('../src/pages/CreateCasualCompPage.vue')).default
 
 useClimberStore(pinia).setFromProfile({ id: 5, point_entry_key: 'k' })
 
@@ -165,5 +167,36 @@ describe('the friends\' competitions list', () => {
     expect(html).not.toContain('href="/competitions/casual/new"')
     expect(html).toContain('data-test="casual-next-create"')
     expect(html).toContain('data-test="casual-none"')
+  })
+})
+
+describe('the create form', () => {
+  const grades = [
+    { id: 31, name: '7a', score: 700 },
+    { id: 32, name: 'project', score: 0 },
+    { id: 30, name: '6a', score: 400 },
+  ]
+  const createForm = () => {
+    useGymStore(pinia).setGymid(7)
+    return mount(CreateCasualCompPage, {}, () => {
+      queryClient.setQueryData(['profile', 7], { grades })
+      queryClient.setQueryData(['gyms'], { gyms: [{ id: 7, name: 'Kallio' }] })
+      queryClient.setQueryData(['casual-comps'], { comps: [], can_create: true })
+    })
+  }
+  const optionsOf = (html, test) => {
+    const select = html.match(new RegExp(`<select[^>]*data-test="${test}"[^>]*>([\\s\\S]*?)</select>`))?.[1] ?? ''
+    return [...select.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1].trim())
+  }
+
+  it('offers scoring by grade', async () => {
+    const html = await createForm()
+    expect(html).toMatch(/role="radio"[^>]*>By grade<\/button>/)
+  })
+
+  it('lists the grades for the range, easiest first', async () => {
+    const html = await createForm()
+    expect(optionsOf(html, 'casual-grade-min')).toEqual(['Any', '6a', '7a'])
+    expect(optionsOf(html, 'casual-grade-max')).toEqual(['Any', '6a', '7a'])
   })
 })

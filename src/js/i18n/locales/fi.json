@@ -1127,6 +1127,26 @@
     "results_failed": "Tulostaulua ei voitu ladata.",
     "rank": "Sija",
     "routes": "Reitit",
-    "best_day": "Päivä"
+    "best_day": "Päivä",
+    "scoring_grade": "Greidin mukaan",
+    "scoring_grade_explained": "Jokainen reitti antaa greidinsä pisteet (6a = 400, 7a = 700). Flash on ×{multiplier}. Vain {n} parasta reittiäsi lasketaan.",
+    "scoring_grade_every_explained": "Jokainen reitti antaa greidinsä pisteet (6a = 400, 7a = 700). Flash on ×{multiplier}. Kaikki reitit lasketaan.",
+    "flash_bonus": "Flash-kerroin",
+    "best_n": "Laske parhaat",
+    "best_n_routes": "reittiä",
+    "every_top": "Kaikki reitit lasketaan",
+    "grades": "Greidit",
+    "grades_hint": "Valinnainen: vain tämän välin reitit lasketaan.",
+    "grade_min": "Helpoin",
+    "grade_max": "Vaikein",
+    "grade_any": "Mikä tahansa",
+    "grade_range_between": "Reitit {min}–{max}",
+    "grade_range_from": "Reitit {min} ja vaikeammat",
+    "grade_range_up_to": "Reitit {max} asti",
+    "tries_count": "Yritykset lasketaan: kirjaa ne tikatessasi.",
+    "routes_counted": "Lasketut",
+    "err_grade_range_invalid": "Helpoin greidi ei voi olla vaikeampi kuin vaikein.",
+    "err_flash_multiplier_invalid": "Flash-kertoimen pitää olla 1,0–3,0.",
+    "err_best_n_invalid": "Laske 1–100 reittiä tai kaikki reitit."
   }
 }
