@@ -106,7 +106,8 @@ export function buildCasualCompRequest(form, grades = []) {
   }
 
   const byGrade = form.scoring === 'grade_points'
-  const flashMultiplier = String(form.flashMultiplier ?? '').trim()
+  // A decimal comma is how most of our climbers write 1,5.
+  const flashMultiplier = String(form.flashMultiplier ?? '').trim().replace(',', '.')
   const bestN = String(form.bestN ?? '').trim()
   if (byGrade && !isFlashMultiplier(flashMultiplier)) errors.push('flash_multiplier_invalid')
   if (byGrade && !form.everyTop && !isBestN(bestN)) errors.push('best_n_invalid')

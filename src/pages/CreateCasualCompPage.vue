@@ -82,7 +82,8 @@
             <span class="ccf__label">{{ t('casual.flash_bonus') }}</span>
             <span class="ccf__inline">
               <span class="ccf__affix" aria-hidden="true">×</span>
-              <input v-model="form.flashMultiplier" type="number" inputmode="decimal" min="1" max="3" step="0.1" class="p-input ccf__short" data-test="casual-flash-multiplier" />
+              <!-- Text, not number: a number field may drop "1,5" under a page language that writes 1.5. -->
+              <input v-model="form.flashMultiplier" type="text" inputmode="decimal" autocomplete="off" class="p-input ccf__short" data-test="casual-flash-multiplier" />
             </span>
             <span v-if="has('flash_multiplier_invalid')" class="ccf__error">{{ t('casual.err_flash_multiplier_invalid') }}</span>
           </label>

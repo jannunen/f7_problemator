@@ -177,6 +177,14 @@ describe('buildCasualCompRequest', () => {
     expect(points.payload).not.toHaveProperty('best_n')
   })
 
+  it('accepts a decimal comma in the flash bonus', () => {
+    const { payload, errors } = buildCasualCompRequest(byGrade({ flashMultiplier: '1,5' }))
+    expect(errors).toEqual([])
+    expect(payload.flash_multiplier).toBe(1.5)
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: ' 2,0 ' })).payload.flash_multiplier).toBe(2)
+    expect(buildCasualCompRequest(byGrade({ flashMultiplier: '1,25' })).errors).toEqual(['flash_multiplier_invalid'])
+  })
+
   it('lists the new problems after the old ones', () => {
     const grades = [{ id: 3, score: 700 }, { id: 5, score: 400 }]
     const { errors } = buildCasualCompRequest(byGrade({ name: '', gradeMin: 3, gradeMax: 5, flashMultiplier: '9', bestN: '0' }), grades)
