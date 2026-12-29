@@ -20,7 +20,7 @@
         <tr>
           <th scope="col" class="clb__rank"><span class="sr-only">{{ t('casual.rank') }}</span></th>
           <th scope="col">{{ t('results.name') }}</th>
-          <th scope="col" class="clb__num">{{ t('casual.routes') }}</th>
+          <th scope="col" class="clb__num">{{ byGrade ? t('casual.routes_counted') : t('casual.routes') }}</th>
           <th v-if="byPoints" scope="col" class="clb__num">{{ t('results.points') }}</th>
           <th v-if="byDay" scope="col" class="clb__num">{{ t('casual.best_day') }}</th>
         </tr>
@@ -58,6 +58,8 @@ const climberStore = useClimberStore()
 const { data, isPending, isError, refetch } = useQuery({ ...queries.compResults(() => props.comp.id), refetchInterval: 60 * 1000 })
 
 const byPoints = computed(() => props.comp.tyyppi !== 'elcap')
+// Points by grade may count only the best N tops, so the column says how many counted.
+const byGrade = computed(() => props.comp.tyyppi === 'grade_points')
 const byDay = computed(() => props.comp.tyyppi === 'elcap' && props.comp.elcap_mode === 'day')
 const rows = computed(() => leaderboardRows(props.comp, data.value, climberStore.climber?.id))
 const formatPoints = (points) => (points == null ? '' : Math.round(points * 10) / 10)

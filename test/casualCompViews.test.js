@@ -137,6 +137,41 @@ describe('a casual competition page', () => {
     expect(html).toContain('Whoever climbs the most different routes in a single day wins.')
     expect(html).toContain('You need at least 12 routes to be ranked.')
   })
+
+  it('explains points by grade with its settings', async () => {
+    const html = await page(casual({
+      tyyppi: 'grade_points', flash_multiplier: 1.5, best_n: 5,
+      grade_min: { id: 1, name: '6a' }, grade_max: { id: 2, name: '7a' },
+    }))
+    expect(html).toContain('A flash is worth ×1.5.')
+    expect(html).toContain('Only your best 5 routes count.')
+    expect(html).toContain('Routes 6a – 7a')
+    expect(html).toContain('Tries count')
+  })
+
+  it('says every route counts when best N is not set', async () => {
+    const html = await page(casual({ tyyppi: 'grade_points', flash_multiplier: 1.2, best_n: null }))
+    expect(html).toContain('A flash is worth ×1.2. Every route counts.')
+  })
+
+  it('shows the range for other formats too', async () => {
+    const html = await page(casual({ tyyppi: 'variable_points', grade_min: { id: 1, name: '6a' }, grade_max: null }))
+    expect(html).toContain('Routes 6a and harder')
+    expect(html).not.toContain('Tries count')
+  })
+
+  it('ranks points-by-grade results with counted routes', async () => {
+    const comp = casual({ tyyppi: 'grade_points', flash_multiplier: 1.2, best_n: 10, participates: true })
+    const html = await mount(SingleCompetitionPage, { compid: 9 }, () => {
+      queryClient.setQueryData(['competition', 9], comp)
+      queryClient.setQueryData(['comp-results', 9], {
+        results: { 5: { results: { 7: { standing: 1, climber: { id: 7, etunimi: 'Ada', sukunimi: 'L' }, amountTops: 3, points: 1900 } } } },
+      })
+    })
+    expect(html).toContain('Ada L')
+    expect(html).toContain('1900')
+    expect(html).toMatch(/<th[^>]*>Counted<\/th>/)
+  })
 })
 
 describe('the friends\' competitions list', () => {

@@ -19,8 +19,10 @@
 
     <template v-else>
       <section class="cc__section">
-        <p class="cc__scoring">{{ t(scoring.key) }}</p>
+        <p class="cc__scoring">{{ t(scoring.key, { multiplier: scoring.flashMultiplier, n: scoring.bestN }) }}</p>
         <p v-if="scoring.threshold" class="cc__scoring">{{ t('casual.threshold_shown', { n: scoring.threshold }) }}</p>
+        <p v-if="gradeRange" class="cc__scoring" data-test="casual-grade-range">{{ t(gradeRange.key, gradeRange.params) }}</p>
+        <p v-if="usesTries(comp)" class="cc__scoring" data-test="casual-tries-count">{{ t('casual.tries_count') }}</p>
       </section>
 
       <section v-if="joinState === 'can_join'" class="cc__section">
@@ -99,7 +101,7 @@ import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import { mutations } from '@js/mutations.js'
 import { toLocalTime } from '@js/helpers/component.helpers'
-import { casualJoinState, casualStatus, scoringSummary } from '@helpers/casualComps.js'
+import { casualJoinState, casualStatus, gradeRangeLabel, scoringSummary, usesTries } from '@helpers/casualComps.js'
 import CasualLeaderboard from './CasualLeaderboard.vue'
 import CasualInvitePicker from './CasualInvitePicker.vue'
 
@@ -119,6 +121,7 @@ const statusText = computed(() => {
 })
 const joinState = computed(() => casualJoinState(props.comp))
 const scoring = computed(() => scoringSummary(props.comp))
+const gradeRange = computed(() => gradeRangeLabel(props.comp))
 
 const join = useMutation(mutations.joinCasualComp())
 const joinErrorText = computed(() =>
