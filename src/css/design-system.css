@@ -153,8 +153,16 @@
 
 /* ==========================================================
    .p-input / .p-select — form controls
+
+   input.p-input, not just .p-input: Framework7 resets every typed field
+   (input[type=text|search|number|datetime-local|...]) to padding 0, no
+   border, square corners and a transparent background. That selector is
+   more specific than a lone class, so it used to win, and only fields
+   without a type attribute looked right. input.p-input matches it, and
+   wins because this file loads after framework7-bundle.css (src/js/app.js).
    ========================================================== */
 .p-input,
+input.p-input,
 .p-select {
   width: 100%;
   padding: 0.625rem 0.75rem;
