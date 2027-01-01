@@ -54,23 +54,9 @@
              the OS permission dialog in front of a climber who had not yet
              been told what it buys them, which reads as the app grabbing at
              something. Here the button says what it does before the system
-             asks for anything. -->
-        <div v-if="showLocatePrompt" class="gym-locate">
-          <button class="gym-locate__btn" :disabled="locating" @click="locate">
-            <span class="material-icons" style="font-size: 16px;">my_location</span>
-            {{ locating
-              ? t('gymselector.locating', 'Looking for your nearest gym\u2026')
-              : t('gymselector.locate', 'Find my nearest gym') }}
-          </button>
-          <p class="gym-locate__why">
-            {{ t('gymselector.locate_why', 'Checks where you are, on this device only, so the closest gym comes first. Your location is never stored or sent to us.') }}
-          </p>
-        </div>
-
-        <!-- A refusal is a fine answer; say so once and get out of the way,
-             rather than leaving a button that looks like it did nothing. -->
-        <p v-else-if="locateError" class="gym-locate__error">{{ locateError }}</p>
-
+             asks for anything. One trigger per mode rather than a shared
+             banner above both: in the map it moves the map, in the list it
+             re-sorts the list, so each belongs where its effect shows up. -->
         <div v-if="mode === 'map'" class="gym-map-container">
           <GymMapSelector
             v-if="popupOpened"
@@ -78,6 +64,17 @@
             :user-location="userLocation"
             @select="onGymSelected"
           />
+          <div v-if="showLocatePrompt" class="gym-locate gym-locate--map">
+            <button class="gym-locate__btn" :disabled="locating" @click="locate">
+              <span class="material-icons" style="font-size: 16px;">my_location</span>
+              {{ locating
+                ? t('gymselector.locating', 'Looking for your nearest gym\u2026')
+                : t('gymselector.locate_map', 'Use my location') }}
+            </button>
+          </div>
+          <!-- A refusal is a fine answer; say so once and get out of the way,
+               rather than leaving a button that looks like it did nothing. -->
+          <p v-else-if="locateError" class="gym-locate__error gym-locate__error--map">{{ locateError }}</p>
         </div>
 
         <div v-else class="gym-list-container">
@@ -88,6 +85,18 @@
             @searchbar:search="onSearch"
             @searchbar:clear="searchQuery = ''"
           />
+          <div v-if="showLocatePrompt" class="gym-locate">
+            <button class="gym-locate__btn" :disabled="locating" @click="locate">
+              <span class="material-icons" style="font-size: 16px;">my_location</span>
+              {{ locating
+                ? t('gymselector.locating', 'Looking for your nearest gym\u2026')
+                : t('gymselector.locate_list', 'Use my location to find the closest gym') }}
+            </button>
+            <p class="gym-locate__why">
+              {{ t('gymselector.locate_why', 'Checks where you are, on this device only, so the closest gym comes first. Your location is never stored or sent to us.') }}
+            </p>
+          </div>
+          <p v-else-if="locateError" class="gym-locate__error">{{ locateError }}</p>
           <f7-list class="gym-list">
             <f7-list-item
               v-for="gym in filteredGyms"
@@ -287,7 +296,28 @@ const onGymSelected = async (id) => {
 }
 
 .gym-map-container {
+  position: relative;
   padding: 0 8px;
+}
+/* Floats over the map, clear of Mapbox's own zoom/compass control in the
+   top-right corner. */
+.gym-locate--map {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1;
+  margin: 0;
+}
+.gym-locate__error--map {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(10, 14, 24, 0.85);
 }
 .gym-list-container :deep(.gym-list) {
   margin-top: 0;
