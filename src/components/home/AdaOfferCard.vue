@@ -64,7 +64,7 @@ const dismiss = () => {
 <style scoped>
 .acard-wrap {
   position: relative;
-  margin-bottom: 0.6rem;
+  margin: 0 16px 0.6rem;
 }
 
 .acard {

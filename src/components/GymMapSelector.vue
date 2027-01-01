@@ -115,6 +115,18 @@ watch(
   }
 )
 
+// Only fires after mount, from the locate button — the initial center above
+// already covers the case where a location is already known when the map
+// first opens.
+watch(
+  () => props.userLocation,
+  (loc) => {
+    if (loc && map) {
+      map.flyTo({ center: [loc.lng, loc.lat], zoom: 11 })
+    }
+  }
+)
+
 onBeforeUnmount(() => {
   clearMarkers()
   if (map) {
