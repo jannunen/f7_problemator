@@ -196,11 +196,18 @@ const onSearch = (_searchbar, query) => {
 const locating = ref(false)
 const locateError = ref('')
 
-const showLocatePrompt = computed(
-  () => 'geolocation' in navigator && !userLocation.value && !locateError.value
-)
+// Not gated on 'geolocation' in navigator: on a real device that check
+// evaluated false with no button and no error either, which is worse than a
+// button that fails gracefully once tapped. Unsupported devices get a clear
+// message from the guard inside locate() below instead, same as a
+// permission denial.
+const showLocatePrompt = computed(() => !userLocation.value && !locateError.value)
 
 function locate() {
+  if (!('geolocation' in navigator)) {
+    locateError.value = t('gymselector.locate_failed', 'Could not work out where you are. Search for your gym by name instead.')
+    return
+  }
   locating.value = true
   locateError.value = ''
   navigator.geolocation.getCurrentPosition(
